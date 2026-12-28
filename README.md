@@ -34,7 +34,7 @@ npm install
 npm run dist:win
 ```
 
-The NSIS installer is written to `dist/REPLIK-Setup-0.2.0-x64.exe`.
+The NSIS installer is written to `dist/REPLIK-Setup-0.2.1-x64.exe`.
 
 ## ORBIT desktop engine
 
