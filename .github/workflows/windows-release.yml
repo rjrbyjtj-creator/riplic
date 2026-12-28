@@ -24,6 +24,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Validate Electron entry points
+        run: |
+          node --check main.cjs
+          node --check preload.cjs
+
       - name: Check out ORBIT engine source
         uses: actions/checkout@v4
         with:
