@@ -24,6 +24,32 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check out ORBIT engine source
+        uses: actions/checkout@v4
+        with:
+          repository: rjrbyjtj-creator/API
+          ref: main
+          path: api-source
+
+      - name: Build ORBIT engine
+        working-directory: api-source/desktop-engine
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Stage ORBIT engine
+        shell: pwsh
+        run: |
+          $target = "vendor/desktop-engine"
+          New-Item -ItemType Directory -Force -Path "$target/dist", "$target/native", "$target/node_modules" | Out-Null
+          Copy-Item "api-source/desktop-engine/dist" "$target/dist" -Recurse -Force
+          Copy-Item "api-source/desktop-engine/native/windows" "$target/native/windows" -Recurse -Force
+          Copy-Item "api-source/desktop-engine/node_modules/ws" "$target/node_modules/ws" -Recurse -Force
+          Copy-Item "api-source/desktop-engine/package.json" "$target/package.json" -Force
+          if (-not (Test-Path "$target/dist/src/ipc-main.js")) { throw "ORBIT IPC entry point is missing." }
+          if (-not (Test-Path "$target/native/windows/replic-helper.ps1")) { throw "ORBIT Windows helper is missing." }
+          if (-not (Test-Path "$target/node_modules/ws/package.json")) { throw "ORBIT WebSocket runtime dependency is missing." }
+
       - name: Read app version
         id: app-version
         shell: pwsh
