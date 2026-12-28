@@ -33,4 +33,4 @@ const api = Object.freeze({
   }
 });
 
-contextBridge.exposeInMainWorld('REPLIKDesktop', api);
+contextBridge.exposeInMainWorld('REPLIKNative', api);
