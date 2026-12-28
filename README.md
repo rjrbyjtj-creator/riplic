@@ -38,7 +38,7 @@ Every push to `main` builds the Windows x64 installer and publishes it as an ass
 - Electron runs the remote website with Node integration disabled, context isolation enabled, and Chromium sandboxing enabled.
 - The app only permits top-level navigation within the REPLIK GitHub Pages site. External links are opened in the user's default browser.
 - Authentication is performed by the existing REPLIK auth page and its backend. The desktop app does not collect, log, or proxy passwords or authentication tokens.
-- Electron's persistent default session keeps the site's own sign-in session between launches. Use the website's logout action to sign out.
+- A dedicated persistent Electron session keeps the site's own sign-in session between launches. Use the website's logout action to sign out.
 - Microphone permission is limited to the REPLIK site and audio-only requests.
 
 ## Important
