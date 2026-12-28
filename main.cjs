@@ -171,6 +171,19 @@ function registerOrbitIpc() {
     if (typeof text !== 'string' || !text.trim() || text.length > 12000) throw new Error('متن پیام نامعتبر است.');
     return requireOrbitClient().call('chat.send', { text: text.trim() });
   });
+  ipcMain.handle('replik:orbit-chat-cancel', (event) => {
+    assertTrustedRenderer(event);
+    return requireOrbitClient().call('chat.cancel');
+  });
+  ipcMain.handle('replik:orbit-monitors-list', (event) => {
+    assertTrustedRenderer(event);
+    return requireOrbitClient().call('monitors.list');
+  });
+  ipcMain.handle('replik:orbit-monitor-select', (event, index) => {
+    assertTrustedRenderer(event);
+    if (index !== null && (!Number.isInteger(index) || index < 0 || index > 15)) throw new Error('شناسه نمایشگر نامعتبر است.');
+    return requireOrbitClient().call('monitors.select', { index });
+  });
   ipcMain.handle('replik:orbit-pair', (event, code) => {
     assertTrustedRenderer(event);
     if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new Error('کد جفت‌سازی باید ۶ رقم باشد.');
