@@ -1,6 +1,6 @@
 {
   "name": "replik-desktop",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "REPLIK standalone desktop client for Windows",
   "main": "main.cjs",
   "author": "rjrbyjtj-creator",
@@ -23,7 +23,9 @@
     },
     "files": [
       "main.cjs",
-      "package.json"
+      "preload.cjs",
+      "package.json",
+      "vendor/desktop-engine/**"
     ],
     "win": {
       "target": [
@@ -44,6 +46,9 @@
       "createStartMenuShortcut": true,
       "shortcutName": "REPLIK",
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "asarUnpack": [
+      "vendor/desktop-engine/**"
+    ]
   }
 }
