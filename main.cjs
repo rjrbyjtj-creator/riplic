@@ -1,8 +1,6 @@
 'use strict';
 
 const { app, BrowserWindow, Menu, shell, session } = require('electron');
-const path = require('node:path');
-
 const APP_ORIGIN = 'https://rjrbyjtj-creator.github.io';
 const APP_PREFIX = '/Madar-F/';
 const LOGIN_URL = APP_ORIGIN + APP_PREFIX + 'auth.html#login';
@@ -33,8 +31,7 @@ function openExternalSafely(rawUrl) {
   return Promise.resolve();
 }
 
-function installSessionPermissions() {
-  const appSession = session.defaultSession;
+function installSessionPermissions(appSession) {
 
   // The existing REPLIK voice feature can request microphone access.
   // Do not grant camera or unrelated permissions to remote content.
@@ -98,6 +95,8 @@ function installApplicationMenu() {
 }
 
 function createMainWindow() {
+  const appSession = session.fromPartition('persist:replik-session');
+
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -114,10 +113,11 @@ function createMainWindow() {
       webSecurity: true,
       allowRunningInsecureContent: false,
       spellcheck: true,
-      partition: 'persist:replik-session'
+      session: appSession
     }
   });
 
+  installSessionPermissions(appSession);
   mainWindow.setMenuBarVisibility(false);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -163,7 +163,6 @@ app.setAppUserModelId('com.replik.desktop');
 app.setName(WINDOW_TITLE);
 
 app.whenReady().then(() => {
-  installSessionPermissions();
   installApplicationMenu();
   createMainWindow();
 
@@ -174,19 +173,4 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
-});
-
-// Keep new renderer windows under the same navigation policy.
-app.on('web-contents-created', (_event, contents) => {
-  contents.on('will-navigate', (event, url) => {
-    if (!isInternalAppUrl(url)) {
-      event.preventDefault();
-      openExternalSafely(url);
-    }
-  });
-
-  contents.setWindowOpenHandler(({ url }) => {
-    openExternalSafely(url);
-    return { action: 'deny' };
-  });
 });
