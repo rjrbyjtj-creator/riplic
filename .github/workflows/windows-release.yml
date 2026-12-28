@@ -41,10 +41,10 @@ jobs:
         shell: pwsh
         run: |
           $target = "vendor/desktop-engine"
-          New-Item -ItemType Directory -Force -Path "$target/dist", "$target/native", "$target/node_modules" | Out-Null
-          Copy-Item "api-source/desktop-engine/dist" "$target/dist" -Recurse -Force
-          Copy-Item "api-source/desktop-engine/native/windows" "$target/native/windows" -Recurse -Force
-          Copy-Item "api-source/desktop-engine/node_modules/ws" "$target/node_modules/ws" -Recurse -Force
+          New-Item -ItemType Directory -Force -Path "$target", "$target/native", "$target/node_modules" | Out-Null
+          Copy-Item "api-source/desktop-engine/dist" "$target" -Recurse -Force
+          Copy-Item "api-source/desktop-engine/native/windows" "$target/native" -Recurse -Force
+          Copy-Item "api-source/desktop-engine/node_modules/ws" "$target/node_modules" -Recurse -Force
           Copy-Item "api-source/desktop-engine/package.json" "$target/package.json" -Force
           if (-not (Test-Path "$target/dist/src/ipc-main.js")) { throw "ORBIT IPC entry point is missing." }
           if (-not (Test-Path "$target/native/windows/replic-helper.ps1")) { throw "ORBIT Windows helper is missing." }
