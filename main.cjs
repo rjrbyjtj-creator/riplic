@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, shell, session, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const APP_ORIGIN = 'https://rjrbyjtj-creator.github.io';
@@ -37,13 +37,38 @@ function openExternalSafely(rawUrl) {
 }
 
 
+function isTrustedWorkspaceUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.origin === APP_ORIGIN &&
+      url.pathname === APP_PREFIX + 'ai/codex_workspace_settings%20(2).html';
+  } catch {
+    return false;
+  }
+}
+
 function assertTrustedRenderer(event) {
   const frameUrl = event.senderFrame?.url || event.sender.getURL();
   if (event.sender !== mainWindow?.webContents ||
       (event.senderFrame && event.senderFrame !== event.sender.mainFrame) ||
-      !isInternalAppUrl(frameUrl)) {
+      !isTrustedWorkspaceUrl(frameUrl)) {
     throw new Error('Untrusted REPLIK renderer');
   }
+}
+
+async function confirmOrbitPermission(title, message, detail) {
+  if (!mainWindow || mainWindow.isDestroyed()) throw new Error('پنجره REPLIK در دسترس نیست.');
+  const result = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    title,
+    message,
+    detail,
+    buttons: ['اجازه می‌دهم', 'انصراف'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true
+  });
+  if (result.response !== 0) throw new Error('درخواست مجوز توسط کاربر لغو شد.');
 }
 
 function sendOrbitEvent(event) {
@@ -210,14 +235,24 @@ function registerOrbitIpc() {
     assertTrustedRenderer(event);
     return requireOrbitClient().call('live.silence');
   });
-  ipcMain.handle('replik:orbit-grant-screen', (event, minutes) => {
+  ipcMain.handle('replik:orbit-grant-screen', async (event, minutes) => {
     assertTrustedRenderer(event);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30) throw new Error('مدت مجوز باید بین ۱ تا ۳۰ دقیقه باشد.');
+    await confirmOrbitPermission(
+      'اجازه مشاهده صفحه‌نمایش',
+      'آیا به ORBIT اجازه می‌دهید تصویر صفحه را دریافت کند؟',
+      'تصویر فقط هنگام درخواست تحلیل صفحه ثبت می‌شود و ممکن است برای پردازش درخواست شما به سرویس Gemini در Render ارسال شود. مدت مجوز: ' + minutes + ' دقیقه.'
+    );
     return requireOrbitClient().call('permissions.grantScreen', { minutes });
   });
-  ipcMain.handle('replik:orbit-grant-mouse', (event, minutes) => {
+  ipcMain.handle('replik:orbit-grant-mouse', async (event, minutes) => {
     assertTrustedRenderer(event);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30) throw new Error('مدت مجوز باید بین ۱ تا ۳۰ دقیقه باشد.');
+    await confirmOrbitPermission(
+      'اجازه کنترل ماوس',
+      'آیا به ORBIT اجازه حرکت ماوس و اسکرول را می‌دهید؟',
+      'کلیک، تایپ، فشردن کلیدها و بازکردن لینک همچنان برای هر اقدام به تأیید جداگانه نیاز دارند. مدت مجوز: ' + minutes + ' دقیقه.'
+    );
     return requireOrbitClient().call('permissions.grantMouse', { minutes });
   });
   ipcMain.handle('replik:orbit-revoke-screen', (event) => {
