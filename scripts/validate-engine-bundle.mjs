@@ -2,8 +2,9 @@ import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 
-const root = path.resolve(process.argv[2] || 'vendor/desktop-engine');
-const required = [
+const repositoryRoot = process.cwd();
+const engineRoot = path.resolve(process.argv[2] || 'vendor/desktop-engine');
+const requiredEngineFiles = [
   'dist/src/ipc-main.js',
   'dist/src/integration/ipc-client.js',
   'native/windows/replic-helper.ps1',
@@ -12,9 +13,9 @@ const required = [
 ];
 
 const missing = [];
-for (const relative of required) {
+for (const relative of requiredEngineFiles) {
   try {
-    await access(path.join(root, relative));
+    await access(path.join(engineRoot, relative));
   } catch {
     missing.push(relative);
   }
@@ -25,9 +26,9 @@ if (missing.length) {
   for (const file of missing) console.error(` - ${file}`);
   process.exitCode = 1;
 } else {
-  const metadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
-  const wsMetadata = JSON.parse(await readFile(path.join(root, 'node_modules/ws/package.json'), 'utf8'));
-  const ipcClient = await readFile(path.join(root, 'dist/src/integration/ipc-client.js'), 'utf8');
+  const metadata = JSON.parse(await readFile(path.join(engineRoot, 'package.json'), 'utf8'));
+  const wsMetadata = JSON.parse(await readFile(path.join(engineRoot, 'node_modules/ws/package.json'), 'utf8'));
+  const ipcClient = await readFile(path.join(engineRoot, 'dist/src/integration/ipc-client.js'), 'utf8');
 
   if (!metadata.dependencies?.ws) {
     throw new Error('The staged ORBIT engine package does not declare ws as a runtime dependency.');
@@ -42,4 +43,50 @@ if (missing.length) {
   console.log(
     `ORBIT bundle OK: engine ${metadata.version}; IPC entry point, Windows helper, and ws ${wsMetadata.version} are present.`
   );
+}
+
+// The hosted workspace calls REPLIKDesktop, while the newer native bridge also
+// exposes REPLIKNative. Verify that the compatibility API remains connected.
+const preload = await readFile(path.join(repositoryRoot, 'preload.cjs'), 'utf8');
+const main = await readFile(path.join(repositoryRoot, 'main.cjs'), 'utf8');
+const bridgeChannels = {
+  getOrbitStatus: 'replik:orbit-status',
+  startOrbit: 'replik:orbit-start',
+  stopOrbit: 'replik:orbit-stop',
+  sendChat: 'replik:orbit-chat',
+  cancelChat: 'replik:orbit-chat-cancel',
+  listMonitors: 'replik:orbit-monitors-list',
+  selectMonitor: 'replik:orbit-monitor-select',
+  pair: 'replik:orbit-pair',
+  requestPairingCode: 'replik:orbit-pairing-request',
+  startLive: 'replik:orbit-live-start',
+  stopLive: 'replik:orbit-live-stop',
+  setLiveMuted: 'replik:orbit-live-mute',
+  silenceLiveOutput: 'replik:orbit-live-silence',
+  grantScreen: 'replik:orbit-grant-screen',
+  grantMouse: 'replik:orbit-grant-mouse',
+  revokeScreen: 'replik:orbit-revoke-screen',
+  revokeMouse: 'replik:orbit-revoke-mouse',
+  revokeAllPermissions: 'replik:orbit-revoke-all',
+  emergencyStop: 'replik:orbit-emergency-stop',
+  captureScreen: 'replik:orbit-capture-screen'
+};
+
+const missingBridge = Object.entries(bridgeChannels).filter(([method, channel]) =>
+  !preload.includes(`${method}:`) ||
+  !preload.includes(channel) ||
+  !main.includes(`ipcMain.handle('${channel}'`)
+);
+
+if (!preload.includes("exposeInMainWorld('REPLIKDesktop', api)") ||
+    !preload.includes("exposeInMainWorld('REPLIKNative', api)")) {
+  throw new Error('The preload script must expose both REPLIKDesktop and REPLIKNative.');
+}
+
+if (missingBridge.length) {
+  console.error('Hosted workspace bridge is incomplete:');
+  for (const [method, channel] of missingBridge) console.error(` - ${method} -> ${channel}`);
+  process.exitCode = 1;
+} else {
+  console.log(`Workspace bridge OK: ${Object.keys(bridgeChannels).length} native methods are mapped.`);
 }
