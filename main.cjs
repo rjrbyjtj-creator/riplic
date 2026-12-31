@@ -220,6 +220,9 @@ async function startOrbitEngine() {
       if (quitting || !mainWindow || mainWindow.isDestroyed()) {
         throw new Error('راه‌اندازی ORBIT به‌دلیل بسته‌شدن REPLIK لغو شد.');
       }
+      if (orbitEngineClient !== client) {
+        throw new Error('فرایند موتور ORBIT پیش از تکمیل راه‌اندازی متوقف شد.');
+      }
 
       const status = await getOrbitStatus();
       sendOrbitEvent({
