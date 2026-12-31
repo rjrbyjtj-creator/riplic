@@ -170,7 +170,9 @@ function normalizedError(error, fallback) {
 }
 
 async function startOrbitEngine() {
+  if (quitting) throw new Error('REPLIK در حال بسته‌شدن است و نمی‌تواند ORBIT را روشن کند.');
   if (orbitEngineStopPromise) await orbitEngineStopPromise;
+  if (quitting) throw new Error('REPLIK در حال بسته‌شدن است و نمی‌تواند ORBIT را روشن کند.');
   if (orbitEngineClient) return getOrbitStatus();
   if (orbitEngineLaunchPromise) return orbitEngineLaunchPromise;
 
@@ -578,7 +580,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', (event) => {
-  if ((orbitEngineClient || orbitEngineLaunchPromise) && !quitting) {
+  if ((orbitEngineClient || orbitEngineLaunchPromise || orbitEngineStopPromise) && !quitting) {
     event.preventDefault();
     quitting = true;
     stopOrbitEngine()
