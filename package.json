@@ -1,6 +1,6 @@
 {
   "name": "replik-desktop",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "REPLIK standalone desktop client for Windows",
   "main": "main.cjs",
   "author": "rjrbyjtj-creator",
@@ -8,6 +8,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "validate:engine": "node scripts/validate-engine-bundle.mjs",
     "dist:win": "electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {

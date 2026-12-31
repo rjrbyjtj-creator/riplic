@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,7 +14,7 @@ permissions:
 
 jobs:
   windows-installer:
-    name: Build Windows x64 installer
+    name: Validate and build Windows x64 installer
     runs-on: windows-latest
     timeout-minutes: 30
 
@@ -28,6 +31,7 @@ jobs:
         run: |
           node --check main.cjs
           node --check preload.cjs
+          node --check scripts/validate-engine-bundle.mjs
 
       - name: Check out ORBIT engine source
         uses: actions/checkout@v4
@@ -52,8 +56,12 @@ jobs:
           Copy-Item "api-source/desktop-engine/node_modules/ws" "$target/node_modules" -Recurse -Force
           Copy-Item "api-source/desktop-engine/package.json" "$target/package.json" -Force
           if (-not (Test-Path "$target/dist/src/ipc-main.js")) { throw "ORBIT IPC entry point is missing." }
+          if (-not (Test-Path "$target/dist/src/integration/ipc-client.js")) { throw "ORBIT IPC client is missing." }
           if (-not (Test-Path "$target/native/windows/replic-helper.ps1")) { throw "ORBIT Windows helper is missing." }
           if (-not (Test-Path "$target/node_modules/ws/package.json")) { throw "ORBIT WebSocket runtime dependency is missing." }
+
+      - name: Validate staged ORBIT engine
+        run: npm run validate:engine
 
       - name: Read app version
         id: app-version
@@ -85,6 +93,7 @@ jobs:
           retention-days: 14
 
       - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.app-version.outputs.version }}
