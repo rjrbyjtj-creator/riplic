@@ -3,14 +3,19 @@
 const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+
 const APP_ORIGIN = 'https://rjrbyjtj-creator.github.io';
 const APP_PREFIX = '/Madar-F/';
 const LOGIN_URL = APP_ORIGIN + APP_PREFIX + 'auth.html#login';
 const WINDOW_TITLE = 'REPLIK';
+const ENGINE_START_TIMEOUT_MS = 20_000;
+const ENGINE_STATUS_TIMEOUT_MS = 5_000;
+const ENGINE_STOP_TIMEOUT_MS = 25_000;
 
 let mainWindow = null;
 let orbitEngineClient = null;
 let orbitEngineLaunchPromise = null;
+let orbitEngineStopPromise = null;
 let quitting = false;
 
 function isInternalAppUrl(rawUrl) {
@@ -35,7 +40,6 @@ function openExternalSafely(rawUrl) {
   }
   return Promise.resolve();
 }
-
 
 function isTrustedWorkspaceUrl(value) {
   try {
@@ -83,94 +87,242 @@ function engineRoot() {
     : path.join(__dirname, 'vendor', 'desktop-engine');
 }
 
+function assertEngineBundle(root) {
+  const fs = require('node:fs');
+  const required = [
+    path.join(root, 'dist', 'src', 'ipc-main.js'),
+    path.join(root, 'dist', 'src', 'integration', 'ipc-client.js'),
+    path.join(root, 'native', 'windows', 'replic-helper.ps1'),
+    path.join(root, 'node_modules', 'ws', 'package.json'),
+    path.join(root, 'package.json')
+  ];
+  const missing = required.filter((file) => !fs.existsSync(file));
+  if (missing.length) {
+    throw new Error(
+      'بسته موتور ORBIT ناقص است. فایل‌های زیر پیدا نشدند: ' +
+      missing.map((file) => path.relative(root, file)).join('، ')
+    );
+  }
+}
+
+function isOrbitConfigured() {
+  const token = process.env.AGENT_SHARED_TOKEN?.trim() || '';
+  return token.length > 0 && !token.startsWith('PASTE_');
+}
+
+/**
+ * The desktop engine needs only a small, explicit environment allowlist.
+ * Do not forward unrelated app, developer, or CI secrets to the child process.
+ */
+function createEngineEnvironment() {
+  const allowed = [
+    'AGENT_SHARED_TOKEN',
+    'REPLIC_BACKEND_URL',
+    'REPLIC_SCREEN_POLICY',
+    'REPLIC_UI_ELEMENTS',
+    'REPLIC_AUTO_PAIR',
+    'REPLIC_LOG_LEVEL',
+    'REPLIC_LOG_FILE',
+    'REPLIC_BROWSER',
+    'REPLIC_MONITOR',
+    'REPLIC_APPROVAL_TIMEOUT_MS',
+    'REPLIC_TOOL_DEADLINE_MS',
+    'REPLIC_HELPER_IDLE_MS',
+    'SYSTEMROOT',
+    'WINDIR',
+    'PATH',
+    'TEMP',
+    'TMP',
+    'USERPROFILE',
+    'LOCALAPPDATA',
+    'APPDATA',
+    'PROGRAMDATA',
+    'PROGRAMFILES',
+    'PROGRAMFILES(X86)',
+    'COMMONPROGRAMFILES',
+    'COMMONPROGRAMFILES(X86)'
+  ];
+  const env = {};
+  for (const key of allowed) {
+    if (typeof process.env[key] === 'string') env[key] = process.env[key];
+  }
+  env.ELECTRON_RUN_AS_NODE = '1';
+  env.REPLIC_AUTH_MODE = 'shared-token-dev';
+  env.REPLIC_BACKEND_URL = env.REPLIC_BACKEND_URL || 'https://api-i81g.onrender.com';
+  return env;
+}
+
+function withTimeout(promise, timeoutMs, message) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+      timer.unref?.();
+    })
+  ]).finally(() => clearTimeout(timer));
+}
+
+function normalizedError(error, fallback) {
+  return error instanceof Error && error.message
+    ? error.message
+    : fallback;
+}
+
 async function startOrbitEngine() {
+  if (orbitEngineStopPromise) await orbitEngineStopPromise;
   if (orbitEngineClient) return getOrbitStatus();
   if (orbitEngineLaunchPromise) return orbitEngineLaunchPromise;
-  orbitEngineLaunchPromise = (async () => {
-    const sharedToken = process.env.AGENT_SHARED_TOKEN?.trim();
-    if (!sharedToken || sharedToken.startsWith('PASTE_')) {
-      throw new Error('اتصال موتور دسکتاپ هنوز پیکربندی نشده است. AGENT_SHARED_TOKEN فقط برای توسعه خصوصی لازم است؛ کلید در برنامه یا سایت ذخیره نمی‌شود.');
+
+  const launch = (async () => {
+    if (!isOrbitConfigured()) {
+      throw new Error(
+        'اتصال موتور ORBIT پیکربندی نشده است. بک‌اند فعلی هنوز از AGENT_SHARED_TOKEN مخصوص توسعه خصوصی استفاده می‌کند؛ ' +
+        'کلید Gemini به‌تنهایی جایگزین احراز هویت دستگاه در این نسخه نیست.'
+      );
     }
 
     const root = engineRoot();
-    const clientPath = path.join(root, 'dist', 'src', 'integration', 'ipc-client.js');
-    const fs = require('node:fs');
-    if (!fs.existsSync(clientPath) || !fs.existsSync(path.join(root, 'native', 'windows', 'replic-helper.ps1'))) {
-      throw new Error('فایل‌های موتور ORBIT در بسته ویندوز پیدا نشدند. نسخه دسکتاپ باید همراه موتور API ساخته شود.');
-    }
+    assertEngineBundle(root);
 
+    const clientPath = path.join(root, 'dist', 'src', 'integration', 'ipc-client.js');
     const { EngineClient } = await import(pathToFileURL(clientPath).href);
     const client = EngineClient.launch({
       cwd: app.getPath('userData'),
       nodePath: process.execPath,
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
-        REPLIC_AUTH_MODE: 'shared-token-dev',
-        REPLIC_BACKEND_URL: process.env.REPLIC_BACKEND_URL || 'https://api-i81g.onrender.com'
-      }
+      env: createEngineEnvironment()
     });
     orbitEngineClient = client;
+
     client.onEvent(sendOrbitEvent);
     client.onLog((line) => console.error('[ORBIT]', line));
     client.exited.then(() => {
       if (orbitEngineClient === client) {
         orbitEngineClient = null;
-        sendOrbitEvent({ name: 'ENGINE_STOPPED', data: { reason: 'engine process exited' }, at: Date.now(), seq: 0 });
+        sendOrbitEvent({
+          name: 'ENGINE_STOPPED',
+          data: { reason: 'engine process exited' },
+          at: Date.now(),
+          seq: 0
+        });
       }
     });
 
     try {
-      await client.call('status');
-      return await getOrbitStatus();
+      const initialStatus = await withTimeout(
+        client.call('status'),
+        ENGINE_START_TIMEOUT_MS,
+        'موتور ORBIT در زمان تعیین‌شده پاسخ نداد.'
+      );
+      if (!initialStatus || typeof initialStatus !== 'object') {
+        throw new Error('موتور ORBIT پاسخ وضعیت معتبری ارسال نکرد.');
+      }
+      if (quitting || !mainWindow || mainWindow.isDestroyed()) {
+        throw new Error('راه‌اندازی ORBIT به‌دلیل بسته‌شدن REPLIK لغو شد.');
+      }
+
+      const status = await getOrbitStatus();
+      sendOrbitEvent({
+        name: 'ENGINE_READY',
+        data: { engine: initialStatus },
+        at: Date.now(),
+        seq: 0
+      });
+      return status;
     } catch (error) {
-      await client.close().catch(() => {});
       if (orbitEngineClient === client) orbitEngineClient = null;
+      await withTimeout(
+        client.close(),
+        ENGINE_STOP_TIMEOUT_MS,
+        'بستن فرایند ناموفق ORBIT بیش از حد طول کشید.'
+      ).catch((closeError) => {
+        console.error('[REPLIK] Failed to close an unsuccessful ORBIT launch:', closeError);
+      });
       throw error;
     }
   })();
+
+  orbitEngineLaunchPromise = launch;
   try {
-    return await orbitEngineLaunchPromise;
+    return await launch;
   } finally {
-    orbitEngineLaunchPromise = null;
+    if (orbitEngineLaunchPromise === launch) orbitEngineLaunchPromise = null;
   }
 }
 
 async function getOrbitStatus() {
-  const configured = Boolean(process.env.AGENT_SHARED_TOKEN?.trim());
+  const configured = isOrbitConfigured();
+  const backendUrl = process.env.REPLIC_BACKEND_URL || 'https://api-i81g.onrender.com';
+
   if (!orbitEngineClient) {
     return {
       running: false,
       configured,
-      backendUrl: process.env.REPLIC_BACKEND_URL || 'https://api-i81g.onrender.com',
-      engine: null
+      backendUrl,
+      engine: null,
+      configurationMode: 'private-development'
     };
   }
+
   try {
+    const engine = await withTimeout(
+      orbitEngineClient.call('status'),
+      ENGINE_STATUS_TIMEOUT_MS,
+      'دریافت وضعیت ORBIT بیش از حد طول کشید.'
+    );
     return {
       running: true,
       configured: true,
-      backendUrl: process.env.REPLIC_BACKEND_URL || 'https://api-i81g.onrender.com',
-      engine: await orbitEngineClient.call('status')
+      backendUrl,
+      engine,
+      configurationMode: 'private-development'
     };
   } catch (error) {
     return {
       running: true,
-      configured: true,
-      backendUrl: process.env.REPLIC_BACKEND_URL || 'https://api-i81g.onrender.com',
+      configured,
+      backendUrl,
       engine: null,
-      error: error instanceof Error ? error.message : 'Engine status unavailable'
+      error: normalizedError(error, 'Engine status unavailable'),
+      configurationMode: 'private-development'
     };
   }
 }
 
 async function stopOrbitEngine() {
-  const client = orbitEngineClient;
-  if (!client) return getOrbitStatus();
-  orbitEngineClient = null;
-  await client.close();
-  sendOrbitEvent({ name: 'ENGINE_STOPPED', data: { reason: 'user stopped ORBIT' }, at: Date.now(), seq: 0 });
-  return getOrbitStatus();
+  if (orbitEngineStopPromise) return orbitEngineStopPromise;
+
+  const stop = (async () => {
+    // If Stop/Exit races with startup, wait for startup to settle so a child
+    // process cannot appear after the UI has already reported that it stopped.
+    if (orbitEngineLaunchPromise) {
+      try { await orbitEngineLaunchPromise; } catch { /* startup reports its own error */ }
+    }
+
+    const client = orbitEngineClient;
+    if (!client) return getOrbitStatus();
+
+    orbitEngineClient = null;
+    await withTimeout(
+      client.close(),
+      ENGINE_STOP_TIMEOUT_MS,
+      'توقف موتور ORBIT بیش از حد طول کشید.'
+    );
+    sendOrbitEvent({
+      name: 'ENGINE_STOPPED',
+      data: { reason: 'user stopped ORBIT' },
+      at: Date.now(),
+      seq: 0
+    });
+    return getOrbitStatus();
+  })();
+
+  orbitEngineStopPromise = stop;
+  try {
+    return await stop;
+  } finally {
+    if (orbitEngineStopPromise === stop) orbitEngineStopPromise = null;
+  }
 }
 
 function requireOrbitClient() {
@@ -278,7 +430,6 @@ function registerOrbitIpc() {
 }
 
 function installSessionPermissions(appSession) {
-
   // The existing REPLIK voice feature can request microphone access.
   // Do not grant camera or unrelated permissions to remote content.
   appSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
@@ -424,7 +575,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', (event) => {
-  if (orbitEngineClient && !quitting) {
+  if ((orbitEngineClient || orbitEngineLaunchPromise) && !quitting) {
     event.preventDefault();
     quitting = true;
     stopOrbitEngine()
