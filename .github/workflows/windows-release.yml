@@ -31,6 +31,8 @@ jobs:
         run: |
           node --check main.cjs
           node --check preload.cjs
+          node --check overlay-preload.cjs
+          node --check overlay.js
           node --check scripts/validate-engine-bundle.mjs
 
       - name: Check out ORBIT engine source
