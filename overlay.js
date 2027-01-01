@@ -46,13 +46,15 @@ function showPointer(event) {
   const y = Number(event.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
   clearTimeout(hideTimer);
-  target.style.left = Math.round(x) + 'px';
-  target.style.top = Math.round(y) + 'px';
   const phase = ['preview', 'running', 'complete', 'cancelled'].includes(event.phase) ? event.phase : 'preview';
+  const hasEnd = event.hasEnd === true && Number.isFinite(Number(event.x2)) && Number.isFinite(Number(event.y2));
+  const atEnd = hasEnd && (phase === 'running' || phase === 'complete');
+  target.style.left = Math.round(atEnd ? Number(event.x2) : x) + 'px';
+  target.style.top = Math.round(atEnd ? Number(event.y2) : y) + 'px';
   target.className = 'target visible ' + phase;
   label.textContent = actionLabels[event.action] || 'اقدام ORBIT';
 
-  if (event.hasEnd === true && Number.isFinite(Number(event.x2)) && Number.isFinite(Number(event.y2))) {
+  if (hasEnd) {
     line.setAttribute('x1', String(x));
     line.setAttribute('y1', String(y));
     line.setAttribute('x2', String(Number(event.x2)));
