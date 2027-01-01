@@ -48,7 +48,8 @@ function showPointer(event) {
   clearTimeout(hideTimer);
   target.style.left = Math.round(x) + 'px';
   target.style.top = Math.round(y) + 'px';
-  target.className = 'target visible ' + (event.phase === 'running' ? 'running' : event.phase === 'complete' ? 'complete' : 'preview');
+  const phase = ['preview', 'running', 'complete', 'cancelled'].includes(event.phase) ? event.phase : 'preview';
+  target.className = 'target visible ' + phase;
   label.textContent = actionLabels[event.action] || 'اقدام ORBIT';
 
   if (event.hasEnd === true && Number.isFinite(Number(event.x2)) && Number.isFinite(Number(event.y2))) {
