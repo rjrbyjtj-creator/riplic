@@ -16,6 +16,7 @@ let mainWindow = null;
 let orbitEngineClient = null;
 let orbitEngineLaunchPromise = null;
 let orbitEngineStopPromise = null;
+let orbitAccountToken = null;
 let quitting = false;
 let orbitOverlayActive = false;
 let orbitOverlayMonitors = [];
@@ -341,9 +342,10 @@ function routeOrbitOverlayEvent(event) {
   else if (event.name === 'TOOL_REQUESTED') setOverlayStatus('working');
   else if (event.name === 'TOOL_EXECUTED') setOverlayStatus('ready');
   else if (event.name === 'TOOL_FAILED' || event.name === 'ENGINE_ERROR') setOverlayStatus('error');
-  else if (event.name === 'PAIRING_REQUIRED' || event.name === 'SESSION_EXPIRED') setOverlayStatus('pairing');
+  else if (event.name === 'PAIRING_REQUIRED') setOverlayStatus('connecting');
+  else if (event.name === 'SESSION_EXPIRED') setOverlayStatus('error');
   else if (event.name === 'BACKEND_DISCONNECTED') setOverlayStatus('offline');
-  else if (event.name === 'BACKEND_CONNECTED') setOverlayStatus('pairing');
+  else if (event.name === 'BACKEND_CONNECTED') setOverlayStatus('connecting');
   else if (event.name === 'SESSION_CREATED' || event.name === 'LIVE_STOPPED') setOverlayStatus('ready');
   else if (event.name === 'LIVE_STARTED') setOverlayStatus('live');
   else if (event.name === 'ENGINE_STOPPED') setOverlayStatus('offline');
@@ -404,18 +406,31 @@ function assertEngineBundle(root) {
   }
 }
 
-function isOrbitConfigured() {
-  const token = process.env.AGENT_SHARED_TOKEN?.trim() || '';
-  return token.length > 0 && !token.startsWith('PASTE_');
+async function getAccountToken() {
+  const current = mainWindow;
+  if (!current || current.isDestroyed() || !isTrustedWorkspaceUrl(current.webContents.getURL())) {
+    throw new Error('برای روشن‌کردن ORBIT ابتدا وارد حساب REPLIK شوید.');
+  }
+  const token = await current.webContents.executeJavaScript(
+    "localStorage.getItem('replik_token') || localStorage.getItem('madar_token') || ''",
+    true
+  );
+  if (typeof token !== 'string' || !token.trim()) {
+    throw new Error('نشست ورود REPLIK پیدا نشد؛ دوباره وارد حساب خود شوید.');
+  }
+  return token.trim();
+}
+
+function isOrbitConfigured(token = orbitAccountToken) {
+  return typeof token === 'string' && token.length > 0 && token.length <= 8192;
 }
 
 /**
  * The desktop engine needs only a small, explicit environment allowlist.
  * Do not forward unrelated app, developer, or CI secrets to the child process.
  */
-function createEngineEnvironment() {
+function createEngineEnvironment(accountToken) {
   const allowed = [
-    'AGENT_SHARED_TOKEN',
     'REPLIC_BACKEND_URL',
     'REPLIC_SCREEN_POLICY',
     'REPLIC_UI_ELEMENTS',
@@ -446,6 +461,10 @@ function createEngineEnvironment() {
     if (typeof process.env[key] === 'string') env[key] = process.env[key];
   }
   env.ELECTRON_RUN_AS_NODE = '1';
+  // The account bearer token is supplied only to the isolated engine process.
+  // The API validates it against REPLIK's existing /users/me endpoint.
+  env.AGENT_SHARED_TOKEN = accountToken;
+  env.REPLIC_AUTO_PAIR = 'true';
   env.REPLIC_AUTH_MODE = 'shared-token-dev';
   env.REPLIC_BACKEND_URL = env.REPLIC_BACKEND_URL || 'https://api-i81g.onrender.com';
   return env;
@@ -476,11 +495,11 @@ async function startOrbitEngine() {
   if (orbitEngineLaunchPromise) return orbitEngineLaunchPromise;
 
   const launch = (async () => {
-    if (!isOrbitConfigured()) {
-      throw new Error(
-        'اتصال موتور ORBIT پیکربندی نشده است. بک‌اند فعلی هنوز از AGENT_SHARED_TOKEN مخصوص توسعه خصوصی استفاده می‌کند؛ ' +
-        'کلید Gemini به‌تنهایی جایگزین احراز هویت دستگاه در این نسخه نیست.'
-      );
+    const accountToken = await getAccountToken();
+    orbitAccountToken = accountToken;
+    if (!isOrbitConfigured(accountToken)) {
+      orbitAccountToken = null;
+      throw new Error('نشست حساب REPLIK معتبر نیست؛ دوباره وارد حساب خود شوید.');
     }
 
     const root = engineRoot();
@@ -491,7 +510,7 @@ async function startOrbitEngine() {
     const client = EngineClient.launch({
       cwd: app.getPath('userData'),
       nodePath: process.execPath,
-      env: createEngineEnvironment()
+      env: createEngineEnvironment(accountToken)
     });
     orbitEngineClient = client;
 
@@ -500,6 +519,7 @@ async function startOrbitEngine() {
     client.exited.then(() => {
       if (orbitEngineClient === client) {
         orbitEngineClient = null;
+        orbitAccountToken = null;
         orbitOverlayActive = false;
         destroyOrbitHudWindow();
         destroyOrbitOverlayWindows();
@@ -529,7 +549,7 @@ async function startOrbitEngine() {
       }
 
       await activateOrbitOverlay(client);
-      setOverlayStatus(!initialStatus.backend ? 'connecting' : !initialStatus.paired ? 'pairing' : 'ready');
+      setOverlayStatus(!initialStatus.backend ? 'connecting' : !initialStatus.paired ? 'connecting' : 'ready');
       const status = await getOrbitStatus();
       sendOrbitEvent({
         name: 'ENGINE_READY',
@@ -542,6 +562,7 @@ async function startOrbitEngine() {
       orbitOverlayActive = false;
       destroyOrbitOverlayWindows();
       if (orbitEngineClient === client) orbitEngineClient = null;
+      orbitAccountToken = null;
       orbitOverlayActive = false;
       destroyOrbitHudWindow();
       destroyOrbitOverlayWindows();
@@ -622,6 +643,7 @@ async function stopOrbitEngine() {
     }
 
     orbitEngineClient = null;
+    orbitAccountToken = null;
     await withTimeout(
       client.close(),
       ENGINE_STOP_TIMEOUT_MS,
@@ -690,15 +712,6 @@ function registerOrbitIpc() {
     assertTrustedRenderer(event);
     if (index !== null && (!Number.isInteger(index) || index < 0 || index > 15)) throw new Error('شناسه نمایشگر نامعتبر است.');
     return requireOrbitClient().call('monitors.select', { index });
-  });
-  ipcMain.handle('replik:orbit-pair', (event, code) => {
-    assertTrustedRenderer(event);
-    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new Error('کد جفت‌سازی باید ۶ رقم باشد.');
-    return requireOrbitClient().call('pair', { code });
-  });
-  ipcMain.handle('replik:orbit-pairing-request', (event) => {
-    assertTrustedRenderer(event);
-    return requireOrbitClient().call('pairing.request');
   });
   ipcMain.handle('replik:orbit-live-start', (event) => {
     assertTrustedRenderer(event);
