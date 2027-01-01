@@ -7,6 +7,10 @@ const line = document.getElementById('routeLine');
 const stateText = document.getElementById('beaconState');
 const beacon = document.getElementById('beacon');
 let hideTimer = null;
+if (new URLSearchParams(window.location.search).get('primary') !== '1') {
+  document.getElementById('beacon').hidden = true;
+}
+
 
 const actionLabels = {
   move_mouse: 'حرکت نشانگر',
