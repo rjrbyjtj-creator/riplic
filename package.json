@@ -1,6 +1,6 @@
 {
   "name": "replik-desktop",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "REPLIK standalone desktop client for Windows",
   "main": "main.cjs",
   "author": "rjrbyjtj-creator",
@@ -25,6 +25,10 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "overlay-preload.cjs",
+      "overlay.html",
+      "overlay.css",
+      "overlay.js",
       "package.json",
       "vendor/desktop-engine/**"
     ],
