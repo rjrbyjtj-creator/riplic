@@ -67,6 +67,11 @@ jobs:
       - name: Validate staged ORBIT engine
         run: npm run validate:engine
 
+      - name: Smoke-test staged ORBIT Windows helper
+        shell: pwsh
+        run: |
+          node --input-type=module -e "import { createWindowsHelper } from './vendor/desktop-engine/dist/src/computer/windows-driver.js'; const helper = createWindowsHelper(30000); try { const pong = await helper.call('ping', {}, 15000); if (pong !== 'pong') throw new Error('ORBIT helper bootstrap probe failed'); const monitors = await helper.call('monitors', {}, 15000); if (!Array.isArray(monitors) || monitors.length === 0) throw new Error('ORBIT helper returned no monitors'); console.log('Staged ORBIT helper OK: ' + monitors.length + ' monitor(s).'); } finally { helper.dispose(); }"
+
       - name: Read app version
         id: app-version
         shell: pwsh

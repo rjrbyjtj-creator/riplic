@@ -34,7 +34,7 @@ npm install
 npm run dist:win
 ```
 
-The NSIS installer is written to `dist/REPLIK-Setup-0.2.5-x64.exe`.
+The NSIS installer is written to `dist/REPLIK-Setup-0.2.6-x64.exe`.
 
 ## ORBIT desktop engine
 
@@ -62,6 +62,11 @@ Every push to `main` builds the Windows x64 installer and publishes it as an ass
 
 The app is a secure desktop wrapper around the existing hosted REPLIK workspace. It does not make unsupported backend features work by itself; those remain dependent on the existing website and its services.
 
-## ORBIT startup in v0.2.5
+## ORBIT startup in v0.2.6
 
 ORBIT now waits for the signed-in REPLIK account session to be accepted by the backend before reporting startup as complete. The desktop HUD shows connection progress during startup, and Stop cancels an in-progress connection attempt. The six-digit enrollment exchange remains an internal compatibility mechanism and is not shown to the user.
+
+
+## ORBIT Windows helper diagnostics in v0.2.6
+
+The Windows installer build smoke-tests the staged PowerShell helper before packaging. If the helper exits on a local machine, the engine reports its exit code and recent PowerShell diagnostic output instead of the generic exit message.
