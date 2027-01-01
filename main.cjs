@@ -535,6 +535,9 @@ async function waitForOrbitBackendReady(client) {
           }
         } catch (error) {
           if (orbitStartupCancelled || quitting) throw error;
+          if (error?.code === 'UNAUTHORIZED') {
+            throw new Error('نشست اتصال ORBIT منقضی یا رد شده است؛ دوباره وارد حساب REPLIK شوید.');
+          }
         }
       }
 
