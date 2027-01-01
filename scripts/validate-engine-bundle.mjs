@@ -121,7 +121,6 @@ const overlayChecks = [
   [`setContentProtection(true)`, 'screen-capture protection'],
   [`setAlwaysOnTop(true, 'screen-saver')`, 'always-on-top desktop overlay'],
   [`setIgnoreMouseEvents(true, { forward: true })`, 'click-through overlay'],
-  [`setContentProtection(true)`, 'screen-capture protection'],
   ['DESKTOP_POINTER', 'engine pointer-event routing'],
   ['replik:orbit-overlay-event', 'isolated overlay event bridge']
 ];
@@ -142,10 +141,22 @@ if (!overlayPreload.includes("exposeInMainWorld('REPLIKOverlay'") ||
   throw new Error('The native overlay must use its isolated event-only preload bridge.');
 }
 
-for (const file of ['overlay-preload.cjs', 'overlay.html', 'overlay.css', 'overlay.js']) {
+for (const file of [
+  'overlay-preload.cjs', 'overlay.html', 'overlay.css', 'overlay.js',
+  'orbit-hud-preload.cjs', 'orbit-hud.html', 'orbit-hud.css', 'orbit-hud.js'
+]) {
   if (!packageJson.build?.files?.includes(file)) {
     throw new Error(`The packaged app is missing overlay asset: ${file}`);
   }
+}
+
+const hudScript = await readFile(path.join(repositoryRoot, 'orbit-hud.js'), 'utf8');
+const hudPreload = await readFile(path.join(repositoryRoot, 'orbit-hud-preload.cjs'), 'utf8');
+if (!hudScript.includes('skydiveStopBtn') ||
+    !hudScript.includes('REPLIKOrbitHud') ||
+    !hudPreload.includes("replik:orbit-hud-stop") ||
+    !main.includes("ipcMain.handle('replik:orbit-hud-stop'")) {
+  throw new Error('The native Orbit HUD controls are not connected to the isolated main-process bridge.');
 }
 
 if (!main.includes('screen.screenToDipPoint')) {
