@@ -30,7 +30,11 @@
       "overlay.css",
       "overlay.js",
       "package.json",
-      "vendor/desktop-engine/**"
+      "vendor/desktop-engine/**",
+      "orbit-hud.html",
+      "orbit-hud.css",
+      "orbit-hud.js",
+      "orbit-hud-preload.cjs"
     ],
     "win": {
       "target": [
