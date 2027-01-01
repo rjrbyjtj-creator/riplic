@@ -154,9 +154,21 @@ const hudScript = await readFile(path.join(repositoryRoot, 'orbit-hud.js'), 'utf
 const hudPreload = await readFile(path.join(repositoryRoot, 'orbit-hud-preload.cjs'), 'utf8');
 if (!hudScript.includes('skydiveStopBtn') ||
     !hudScript.includes('REPLIKOrbitHud') ||
+    !hudPreload.includes("replik:orbit-hud-event") ||
     !hudPreload.includes("replik:orbit-hud-stop") ||
-    !main.includes("ipcMain.handle('replik:orbit-hud-stop'")) {
-  throw new Error('The native Orbit HUD controls are not connected to the isolated main-process bridge.');
+    !main.includes("ipcMain.handle('replik:orbit-hud-stop'") ||
+    !main.includes('event.sender === orbitHudWindow.webContents') ||
+    !main.includes("startsWith('file://')")) {
+  throw new Error('The native Orbit HUD controls are not connected through a sender-scoped, isolated main-process bridge.');
+}
+
+if (!main.includes("sendOrbitHudEvent({ type: 'status', state: orbitOverlayStatus })")) {
+  throw new Error('The native Orbit HUD must receive the latest engine status after its page loads.');
+}
+
+if (!main.includes("mainWindow.on('closed'") ||
+    !main.includes('ORBIT shutdown after the main window closed')) {
+  throw new Error('Closing the REPLIK workspace must stop the engine and dispose native desktop windows.');
 }
 
 if (!main.includes('screen.screenToDipPoint')) {
