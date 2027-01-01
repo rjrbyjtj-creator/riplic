@@ -88,8 +88,6 @@ const bridgeChannels = {
   cancelChat: 'replik:orbit-chat-cancel',
   listMonitors: 'replik:orbit-monitors-list',
   selectMonitor: 'replik:orbit-monitor-select',
-  pair: 'replik:orbit-pair',
-  requestPairingCode: 'replik:orbit-pairing-request',
   startLive: 'replik:orbit-live-start',
   stopLive: 'replik:orbit-live-stop',
   setLiveMuted: 'replik:orbit-live-mute',
