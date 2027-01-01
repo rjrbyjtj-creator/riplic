@@ -21,6 +21,18 @@ if (missingShell.length) {
   process.exitCode = 1;
 }
 
+const requiredHudFiles = ['orbit-hud.html', 'orbit-hud.css', 'orbit-hud.js', 'orbit-hud-preload.cjs'];
+const missingHud = [];
+for (const relative of requiredHudFiles) {
+  try { await access(path.join(repositoryRoot, relative)); }
+  catch { missingHud.push(relative); }
+}
+if (missingHud.length) {
+  console.error('Native ORBIT HUD is incomplete:');
+  for (const file of missingHud) console.error(` - ${file}`);
+  process.exitCode = 1;
+}
+
 const requiredEngineFiles = [
   'dist/src/ipc-main.js',
   'dist/src/integration/ipc-client.js',
@@ -103,6 +115,10 @@ if (!preload.includes("exposeInMainWorld('REPLIKDesktop', api)") ||
 }
 
 const overlayChecks = [
+  [`createOrbitHudWindow()`, 'standalone native ORBIT HUD window'],
+  [`path.join(__dirname, 'orbit-hud-preload.cjs')`, 'isolated HUD preload'],
+  [`replik:orbit-hud-stop`, 'native HUD stop action'],
+  [`setContentProtection(true)`, 'screen-capture protection'],
   [`setAlwaysOnTop(true, 'screen-saver')`, 'always-on-top desktop overlay'],
   [`setIgnoreMouseEvents(true, { forward: true })`, 'click-through overlay'],
   [`setContentProtection(true)`, 'screen-capture protection'],
