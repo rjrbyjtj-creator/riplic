@@ -14,7 +14,7 @@ The Windows client loads the same HTML, CSS, JavaScript, assets, and backend int
 
 1. Launch **REPLIK**.
 2. Sign in or create an account using the existing REPLIK authentication service.
-3. The existing authentication page stores the server-issued token and redirects to the exact workspace URL above.
+3. The existing authentication page stores the server-issued token and redirects to the exact workspace URL above. ORBIT reuses that signed-in account session; no separate six-digit device-pairing step is shown.
 
 The website and workspace are loaded from their existing hosted URLs. This repository does not copy, fork, or modify those pages.
 
@@ -34,7 +34,7 @@ npm install
 npm run dist:win
 ```
 
-The NSIS installer is written to `dist/REPLIK-Setup-0.2.3-x64.exe`.
+The NSIS installer is written to `dist/REPLIK-Setup-0.2.4-x64.exe`.
 
 ## ORBIT desktop engine
 
