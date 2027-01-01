@@ -34,11 +34,13 @@ npm install
 npm run dist:win
 ```
 
-The NSIS installer is written to `dist/REPLIK-Setup-0.2.2-x64.exe`.
+The NSIS installer is written to `dist/REPLIK-Setup-0.2.3-x64.exe`.
 
 ## ORBIT desktop engine
 
 The Windows build also packages the headless engine from `rjrbyjtj-creator/API/desktop-engine`. The top-bar Orbit control starts and stops that engine as a child process over its private stdio IPC bridge. Gemini chat and Live sessions use the existing Render API; screen capture and desktop input stay local to Windows.
+
+The Windows shell also creates a native, full-display transparent ORBIT overlay while the engine is active. It is a separate click-through Electron window, stays above other desktop apps, and displays a small status beacon plus the engine's live pointer target and drag path. The overlay is hidden from screen capture so Gemini does not see its own annotations. Pointer events contain coordinates and action names only; they do not include typed text or window contents.
 
 The current Render `/agent` connection still requires `AGENT_SHARED_TOKEN` in the Windows user's environment. The app does not bundle, store, or send this shared secret to the website renderer. This compatibility mode is for private development only and is **not safe for public distribution**. Production per-device enrollment and revocable device credentials are still required before a public release. If the variable is absent, Orbit reports a configuration error instead of pretending the engine is running.
 
