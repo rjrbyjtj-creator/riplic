@@ -713,6 +713,15 @@ function registerOrbitIpc() {
     if (index !== null && (!Number.isInteger(index) || index < 0 || index > 15)) throw new Error('شناسه نمایشگر نامعتبر است.');
     return requireOrbitClient().call('monitors.select', { index });
   });
+  ipcMain.handle('replik:orbit-pair', (event, code) => {
+    assertTrustedRenderer(event);
+    if (typeof code !== 'string' || !/^\\d{6}$/.test(code)) throw new Error('کد جفت‌سازی باید ۶ رقم باشد.');
+    return requireOrbitClient().call('pair', { code });
+  });
+  ipcMain.handle('replik:orbit-pairing-request', (event) => {
+    assertTrustedRenderer(event);
+    return requireOrbitClient().call('pairing.request');
+  });
   ipcMain.handle('replik:orbit-live-start', (event) => {
     assertTrustedRenderer(event);
     return requireOrbitClient().call('live.start');
