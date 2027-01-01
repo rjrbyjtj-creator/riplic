@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>REPLIK ORBIT Overlay</title>
+  <link rel="stylesheet" href="./overlay.css">
+</head>
+<body>
+  <div id="beacon" class="beacon" aria-live="polite">
+    <span id="beaconDot" class="beacon-dot"></span>
+    <strong>ORBIT</strong>
+    <span id="beaconState" class="beacon-state">آماده</span>
+  </div>
+  <svg id="route" class="route" aria-hidden="true">
+    <line id="routeLine" x1="0" y1="0" x2="0" y2="0"></line>
+  </svg>
+  <div id="target" class="target" aria-hidden="true">
+    <span class="target-ring"></span>
+    <svg class="pointer-shape" viewBox="0 0 20 26">
+      <path d="M1.25 1.1 18.1 15.1 10.7 16.1 7.1 24.3Z"></path>
+      <path class="pointer-inner" d="m3.2 4.1 11.1 9.2-4.3.6-2.2 5.2Z"></path>
+    </svg>
+    <span id="targetLabel" class="target-label"></span>
+  </div>
+  <script src="./overlay.js"></script>
+</body>
+</html>
