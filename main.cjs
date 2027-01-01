@@ -419,7 +419,7 @@ async function getAccountToken() {
     throw new Error('برای روشن‌کردن ORBIT ابتدا وارد حساب REPLIK شوید.');
   }
   const token = await current.webContents.executeJavaScript(
-    "localStorage.getItem('replik_token') || localStorage.getItem('madar_token') || ''",
+    "localStorage.getItem('replik_token') || sessionStorage.getItem('replik_token') || localStorage.getItem('madar_token') || sessionStorage.getItem('madar_token') || ''",
     true
   );
   if (typeof token !== 'string' || !token.trim()) {
