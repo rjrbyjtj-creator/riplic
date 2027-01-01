@@ -187,7 +187,7 @@ if (missingBridge.length) {
 
 const startupChecks = [
   [main.includes('waitForOrbitBackendReady(client)'), 'startup waits for authenticated backend readiness'],
-  [main.includes("client.call('backend.status')"), 'startup verifies the backend session'],
+  [main.includes('latestStatus?.backend === true && latestStatus?.paired === true'), 'startup verifies both account-authenticated connection and accepted engine session'],
   [main.includes('ENGINE_READY_TIMEOUT_MS'), 'startup has a bounded connection timeout'],
   [main.includes('orbitStartupCancelled = true'), 'Stop can cancel an in-progress startup'],
   [main.includes("sessionStorage.getItem('replik_token')"), 'session-only REPLIK login is supported'],
