@@ -4,6 +4,23 @@ import process from 'node:process';
 
 const repositoryRoot = process.cwd();
 const engineRoot = path.resolve(process.argv[2] || 'vendor/desktop-engine');
+const requiredShellFiles = [
+  'overlay.html',
+  'overlay.css',
+  'overlay.js',
+  'overlay-preload.cjs'
+];
+const missingShell = [];
+for (const relative of requiredShellFiles) {
+  try { await access(path.join(repositoryRoot, relative)); }
+  catch { missingShell.push(relative); }
+}
+if (missingShell.length) {
+  console.error('ORBIT desktop overlay is incomplete:');
+  for (const file of missingShell) console.error(` - ${file}`);
+  process.exitCode = 1;
+}
+
 const requiredEngineFiles = [
   'dist/src/ipc-main.js',
   'dist/src/integration/ipc-client.js',
@@ -81,6 +98,24 @@ const missingBridge = Object.entries(bridgeChannels).filter(([method, channel]) 
 if (!preload.includes("exposeInMainWorld('REPLIKDesktop', api)") ||
     !preload.includes("exposeInMainWorld('REPLIKNative', api)")) {
   throw new Error('The preload script must expose both REPLIKDesktop and REPLIKNative.');
+}
+
+const overlayChecks = [
+  [`setAlwaysOnTop(true, 'screen-saver')`, 'always-on-top desktop overlay'],
+  [`setIgnoreMouseEvents(true, { forward: true })`, 'click-through overlay'],
+  [`setContentProtection(true)`, 'screen-capture protection'],
+  ['DESKTOP_POINTER', 'engine pointer-event routing'],
+  ['replik:orbit-overlay-event', 'isolated overlay event bridge']
+];
+const missingOverlayChecks = overlayChecks.filter(([needle]) => !main.includes(needle) &&
+  !preload.includes(needle)
+);
+if (missingOverlayChecks.length) {
+  console.error('ORBIT native overlay wiring is incomplete:');
+  for (const [, label] of missingOverlayChecks) console.error(` - ${label}`);
+  process.exitCode = 1;
+} else {
+  console.log('Native overlay OK: always-on-top, click-through, capture-protected, and connected to engine pointer events.');
 }
 
 if (missingBridge.length) {
