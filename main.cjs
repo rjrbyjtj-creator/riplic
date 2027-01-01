@@ -21,6 +21,8 @@ let orbitOverlayActive = false;
 let orbitOverlayMonitors = [];
 let orbitOverlayStatus = 'ready';
 let overlayRefreshTimer = null;
+let hudRefreshTimer = null;
+let orbitHudWindow = null;
 const orbitOverlayWindows = new Map();
 
 function isInternalAppUrl(rawUrl) {
@@ -86,9 +88,106 @@ function sendOverlayEvent(win, payload) {
   }
 }
 
+function sendOrbitHudEvent(payload) {
+  if (orbitHudWindow && !orbitHudWindow.isDestroyed() && !orbitHudWindow.webContents.isDestroyed()) {
+    orbitHudWindow.webContents.send('replik:orbit-hud-event', payload);
+  }
+}
+
+function positionOrbitHudWindow() {
+  if (!orbitHudWindow || orbitHudWindow.isDestroyed()) return;
+  const bounds = screen.getPrimaryDisplay().bounds;
+  const width = 300;
+  const height = 142;
+  orbitHudWindow.setBounds({
+    x: Math.round(bounds.x + (bounds.width - width) / 2),
+    y: Math.round(bounds.y + 8),
+    width,
+    height
+  });
+  orbitHudWindow.setAlwaysOnTop(true, 'screen-saver');
+}
+
+function createOrbitHudWindow() {
+  if (orbitHudWindow && !orbitHudWindow.isDestroyed()) {
+    positionOrbitHudWindow();
+    orbitHudWindow.showInactive();
+    return;
+  }
+
+  const hud = new BrowserWindow({
+    width: 300,
+    height: 142,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    show: false,
+    focusable: true,
+    resizable: false,
+    movable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    title: 'ORBIT',
+    webPreferences: {
+      preload: path.join(__dirname, 'orbit-hud-preload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true
+    }
+  });
+  orbitHudWindow = hud;
+  hud.setAlwaysOnTop(true, 'screen-saver');
+  hud.setContentProtection(true);
+  if (typeof hud.setVisibleOnAllWorkspaces === 'function') {
+    try { hud.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* supported on most Windows builds */ }
+  }
+  hud.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  hud.webContents.on('will-navigate', (event) => event.preventDefault());
+  hud.once('ready-to-show', () => {
+    if (!orbitOverlayActive || quitting || hud.isDestroyed()) return;
+    positionOrbitHudWindow();
+    hud.showInactive();
+    hud.moveTop();
+  });
+  hud.on('closed', () => {
+    if (orbitHudWindow === hud) orbitHudWindow = null;
+  });
+  hud.webContents.on('render-process-gone', () => {
+    if (orbitHudWindow === hud) {
+      orbitHudWindow = null;
+      scheduleOrbitHudRefresh();
+    }
+  });
+  void hud.loadFile(path.join(__dirname, 'orbit-hud.html')).catch((error) => {
+    console.error('[REPLIK] Could not load native ORBIT HUD:', error);
+  });
+}
+
+function destroyOrbitHudWindow() {
+  clearTimeout(hudRefreshTimer);
+  hudRefreshTimer = null;
+  const hud = orbitHudWindow;
+  orbitHudWindow = null;
+  if (hud && !hud.isDestroyed()) hud.destroy();
+}
+
+function scheduleOrbitHudRefresh() {
+  if (!orbitOverlayActive || hudRefreshTimer) return;
+  hudRefreshTimer = setTimeout(() => {
+    hudRefreshTimer = null;
+    if (orbitOverlayActive && !quitting) createOrbitHudWindow();
+  }, 250);
+  hudRefreshTimer.unref?.();
+}
+
 function setOverlayStatus(state) {
   orbitOverlayStatus = state;
   for (const win of orbitOverlayWindows.values()) sendOverlayEvent(win, { type: 'status', state });
+  sendOrbitHudEvent({ type: 'status', state });
 }
 
 function mapPhysicalPoint(x, y) {
@@ -196,7 +295,8 @@ async function activateOrbitOverlay(client) {
   if (orbitOverlayMonitors.length === 0) throw new Error('اطلاعات نمایشگرها برای ORBIT معتبر نیست.');
   orbitOverlayActive = true;
   createOrbitOverlayWindows();
-  setOverlayStatus('ready');
+  createOrbitHudWindow();
+  setOverlayStatus('connecting');
 }
 
 function routeOrbitOverlayEvent(event) {
@@ -234,8 +334,10 @@ function routeOrbitOverlayEvent(event) {
   else if (event.name === 'TOOL_REQUESTED') setOverlayStatus('working');
   else if (event.name === 'TOOL_EXECUTED') setOverlayStatus('ready');
   else if (event.name === 'TOOL_FAILED' || event.name === 'ENGINE_ERROR') setOverlayStatus('error');
-  else if (event.name === 'BACKEND_DISCONNECTED' || event.name === 'SESSION_EXPIRED') setOverlayStatus('offline');
-  else if (event.name === 'BACKEND_CONNECTED' || event.name === 'SESSION_CREATED' || event.name === 'LIVE_STOPPED') setOverlayStatus('ready');
+  else if (event.name === 'PAIRING_REQUIRED' || event.name === 'SESSION_EXPIRED') setOverlayStatus('pairing');
+  else if (event.name === 'BACKEND_DISCONNECTED') setOverlayStatus('offline');
+  else if (event.name === 'BACKEND_CONNECTED') setOverlayStatus('pairing');
+  else if (event.name === 'SESSION_CREATED' || event.name === 'LIVE_STOPPED') setOverlayStatus('ready');
   else if (event.name === 'LIVE_STARTED') setOverlayStatus('live');
   else if (event.name === 'ENGINE_STOPPED') setOverlayStatus('offline');
 }
@@ -392,6 +494,7 @@ async function startOrbitEngine() {
       if (orbitEngineClient === client) {
         orbitEngineClient = null;
         orbitOverlayActive = false;
+        destroyOrbitHudWindow();
         destroyOrbitOverlayWindows();
         sendOrbitEvent({
           name: 'ENGINE_STOPPED',
@@ -419,6 +522,7 @@ async function startOrbitEngine() {
       }
 
       await activateOrbitOverlay(client);
+      setOverlayStatus(!initialStatus.backend ? 'connecting' : !initialStatus.paired ? 'pairing' : 'ready');
       const status = await getOrbitStatus();
       sendOrbitEvent({
         name: 'ENGINE_READY',
@@ -431,6 +535,9 @@ async function startOrbitEngine() {
       orbitOverlayActive = false;
       destroyOrbitOverlayWindows();
       if (orbitEngineClient === client) orbitEngineClient = null;
+      orbitOverlayActive = false;
+      destroyOrbitHudWindow();
+      destroyOrbitOverlayWindows();
       await withTimeout(
         client.close(),
         ENGINE_STOP_TIMEOUT_MS,
@@ -502,6 +609,7 @@ async function stopOrbitEngine() {
     const client = orbitEngineClient;
     if (!client) {
       orbitOverlayActive = false;
+      destroyOrbitHudWindow();
       destroyOrbitOverlayWindows();
       return getOrbitStatus();
     }
@@ -513,6 +621,7 @@ async function stopOrbitEngine() {
       'توقف موتور ORBIT بیش از حد طول کشید.'
     );
     orbitOverlayActive = false;
+    destroyOrbitHudWindow();
     destroyOrbitOverlayWindows();
     sendOrbitEvent({
       name: 'ENGINE_STOPPED',
@@ -537,6 +646,14 @@ function requireOrbitClient() {
 }
 
 function registerOrbitIpc() {
+  ipcMain.handle('replik:orbit-hud-stop', (event) => {
+    const trusted = orbitHudWindow &&
+      event.sender === orbitHudWindow.webContents &&
+      (!event.senderFrame || event.senderFrame === event.sender.mainFrame) &&
+      String(event.senderFrame?.url || event.sender.getURL()).startsWith('file://');
+    if (!trusted) throw new Error('Untrusted ORBIT HUD renderer');
+    return stopOrbitEngine();
+  });
   ipcMain.handle('replik:orbit-status', (event) => {
     assertTrustedRenderer(event);
     return getOrbitStatus();
@@ -780,7 +897,10 @@ app.whenReady().then(() => {
   });
   screen.on('display-added', scheduleOrbitOverlayRefresh);
   screen.on('display-removed', scheduleOrbitOverlayRefresh);
-  screen.on('display-metrics-changed', scheduleOrbitOverlayRefresh);
+  screen.on('display-metrics-changed', () => {
+    scheduleOrbitOverlayRefresh();
+    positionOrbitHudWindow();
+  });
 });
 
 app.on('before-quit', (event) => {
