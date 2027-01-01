@@ -4,6 +4,35 @@ import process from 'node:process';
 
 const repositoryRoot = process.cwd();
 const engineRoot = path.resolve(process.argv[2] || 'vendor/desktop-engine');
+const requiredShellFiles = [
+  'overlay.html',
+  'overlay.css',
+  'overlay.js',
+  'overlay-preload.cjs'
+];
+const missingShell = [];
+for (const relative of requiredShellFiles) {
+  try { await access(path.join(repositoryRoot, relative)); }
+  catch { missingShell.push(relative); }
+}
+if (missingShell.length) {
+  console.error('ORBIT desktop overlay is incomplete:');
+  for (const file of missingShell) console.error(` - ${file}`);
+  process.exitCode = 1;
+}
+
+const requiredHudFiles = ['orbit-hud.html', 'orbit-hud.css', 'orbit-hud.js', 'orbit-hud-preload.cjs'];
+const missingHud = [];
+for (const relative of requiredHudFiles) {
+  try { await access(path.join(repositoryRoot, relative)); }
+  catch { missingHud.push(relative); }
+}
+if (missingHud.length) {
+  console.error('Native ORBIT HUD is incomplete:');
+  for (const file of missingHud) console.error(` - ${file}`);
+  process.exitCode = 1;
+}
+
 const requiredEngineFiles = [
   'dist/src/ipc-main.js',
   'dist/src/integration/ipc-client.js',
@@ -48,7 +77,9 @@ if (missing.length) {
 // The hosted workspace calls REPLIKDesktop, while the newer native bridge also
 // exposes REPLIKNative. Verify that the compatibility API remains connected.
 const preload = await readFile(path.join(repositoryRoot, 'preload.cjs'), 'utf8');
+const overlayPreload = await readFile(path.join(repositoryRoot, 'overlay-preload.cjs'), 'utf8');
 const main = await readFile(path.join(repositoryRoot, 'main.cjs'), 'utf8');
+const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
 const bridgeChannels = {
   getOrbitStatus: 'replik:orbit-status',
   startOrbit: 'replik:orbit-start',
@@ -81,6 +112,71 @@ const missingBridge = Object.entries(bridgeChannels).filter(([method, channel]) 
 if (!preload.includes("exposeInMainWorld('REPLIKDesktop', api)") ||
     !preload.includes("exposeInMainWorld('REPLIKNative', api)")) {
   throw new Error('The preload script must expose both REPLIKDesktop and REPLIKNative.');
+}
+
+const overlayChecks = [
+  [`createOrbitHudWindow()`, 'standalone native ORBIT HUD window'],
+  [`path.join(__dirname, 'orbit-hud-preload.cjs')`, 'isolated HUD preload'],
+  [`replik:orbit-hud-stop`, 'native HUD stop action'],
+  [`setContentProtection(true)`, 'screen-capture protection'],
+  [`setAlwaysOnTop(true, 'screen-saver')`, 'always-on-top desktop overlay'],
+  [`setIgnoreMouseEvents(true, { forward: true })`, 'click-through overlay'],
+  ['DESKTOP_POINTER', 'engine pointer-event routing'],
+  ['replik:orbit-overlay-event', 'isolated overlay event bridge']
+];
+const missingOverlayChecks = overlayChecks.filter(([needle]) => !main.includes(needle) &&
+  !preload.includes(needle)
+);
+if (missingOverlayChecks.length) {
+  console.error('ORBIT native overlay wiring is incomplete:');
+  for (const [, label] of missingOverlayChecks) console.error(` - ${label}`);
+  process.exitCode = 1;
+} else {
+  console.log('Native overlay OK: always-on-top, click-through, capture-protected, and connected to engine pointer events.');
+}
+
+if (!overlayPreload.includes("exposeInMainWorld('REPLIKOverlay'") ||
+    !overlayPreload.includes("'replik:orbit-overlay-event'") ||
+    !main.includes("preload: path.join(__dirname, 'overlay-preload.cjs')")) {
+  throw new Error('The native overlay must use its isolated event-only preload bridge.');
+}
+
+for (const file of [
+  'overlay-preload.cjs', 'overlay.html', 'overlay.css', 'overlay.js',
+  'orbit-hud-preload.cjs', 'orbit-hud.html', 'orbit-hud.css', 'orbit-hud.js'
+]) {
+  if (!packageJson.build?.files?.includes(file)) {
+    throw new Error(`The packaged app is missing overlay asset: ${file}`);
+  }
+}
+
+const hudScript = await readFile(path.join(repositoryRoot, 'orbit-hud.js'), 'utf8');
+const hudPreload = await readFile(path.join(repositoryRoot, 'orbit-hud-preload.cjs'), 'utf8');
+if (!hudScript.includes('skydiveStopBtn') ||
+    !hudScript.includes('REPLIKOrbitHud') ||
+    !hudPreload.includes("replik:orbit-hud-event") ||
+    !hudPreload.includes("replik:orbit-hud-stop") ||
+    !main.includes("ipcMain.handle('replik:orbit-hud-stop'") ||
+    !main.includes('event.sender === orbitHudWindow.webContents') ||
+    !main.includes("startsWith('file://')")) {
+  throw new Error('The native Orbit HUD controls are not connected through a sender-scoped, isolated main-process bridge.');
+}
+
+if (!main.includes("sendOrbitHudEvent({ type: 'status', state: orbitOverlayStatus })")) {
+  throw new Error('The native Orbit HUD must receive the latest engine status after its page loads.');
+}
+
+if (!main.includes("mainWindow.on('closed'") ||
+    !main.includes('ORBIT shutdown after the main window closed')) {
+  throw new Error('Closing the REPLIK workspace must stop the engine and dispose native desktop windows.');
+}
+
+if (!main.includes("insertCSS('#skydiveHud, #skydivePointer { display: none !important; }')")) {
+  throw new Error('The desktop workspace must hide its duplicate embedded HUD while the native HUD is active.');
+}
+
+if (!main.includes('screen.screenToDipPoint')) {
+  throw new Error('The overlay must map physical engine coordinates through Electron DPI conversion.');
 }
 
 if (missingBridge.length) {

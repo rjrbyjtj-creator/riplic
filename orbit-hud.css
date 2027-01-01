@@ -1,0 +1,182 @@
+:root {
+  color-scheme: dark;
+  --bg-surface: #2a2a28;
+  --bg-surface-hover: #343431;
+  --border-subtle: rgba(255,255,255,.065);
+  --border-strong: rgba(255,255,255,.13);
+  --text-primary: #eceae4;
+  --text-secondary: #b5b3ac;
+  --text-muted: #8a8880;
+  --accent-blue: #d97757;
+}
+* { box-sizing: border-box; }
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  font-family: Inter, Vazirmatn, "Segoe UI", Tahoma, sans-serif;
+  color: var(--text-primary);
+}
+body { display: flex; justify-content: center; align-items: flex-start; }
+/* Skydive Floating Top-Center HUD (PNG above & overlapping Listening pill + Usage below) */
+    .skydive-hud {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      z-index: 80;
+      max-width: calc(100% - 32px);
+      animation: skydiveDropIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .skydive-hud[hidden] {
+      display: none !important;
+    }
+    @keyframes skydiveDropIn {
+      from { opacity: 0; transform: translate(-50%, -8px) scale(0.97); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    .skydive-emblem-img {
+      width: 48px;
+      height: 48px;
+      object-fit: contain;
+      position: relative;
+      z-index: 2;
+      pointer-events: none;
+      filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--accent-blue) 26%, rgba(0, 0, 0, 0.35)));
+    }
+    .skydive-main-pill {
+      position: relative;
+      z-index: 1;
+      margin-top: -15px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 8px 6px 12px;
+      background: color-mix(in srgb, var(--bg-surface) 95%, transparent);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.44);
+    }
+    html.light .skydive-main-pill,
+    html.light .skydive-usage-pill {
+      background: var(--bg-surface);
+      border-color: rgba(15, 23, 42, 0.12);
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12);
+    }
+    html.light .skydive-status {
+      color: var(--text-primary);
+    }
+    html.light .skydive-usage-pill {
+      color: var(--text-secondary);
+    }
+    .skydive-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      padding: 0 2px;
+    }
+    .skydive-stop-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+    }
+    html.light .skydive-stop-btn {
+      background: rgba(15, 23, 42, 0.06);
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+    }
+    .skydive-stop-btn:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+    html.light .skydive-stop-btn:hover {
+      background: rgba(15, 23, 42, 0.11);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+    .skydive-usage-pill {
+      margin-top: 5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px 4px 8px;
+      background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .skydive-usage-pill[hidden] {
+      display: none !important;
+    }
+    .skydive-usage-close {
+      width: 16px;
+      height: 16px;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      transition: background 0.14s, color 0.14s;
+    }
+    .skydive-usage-close:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+    html.light .skydive-usage-close:hover {
+      background: rgba(15, 23, 42, 0.06);
+    }
+
+    .skydive-pointer {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: 2px solid var(--accent-blue);
+      background: color-mix(in srgb, var(--accent-blue) 25%, transparent);
+      box-shadow: 0 0 16px color-mix(in srgb, var(--accent-blue) 55%, transparent);
+      pointer-events: none;
+      z-index: 85;
+      transition: top 0.55s cubic-bezier(0.22, 1, 0.36, 1), left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    
+.skydive-hud {
+  position: relative;
+  top: 0;
+  left: 0;
+  transform: none;
+  max-width: 100%;
+  margin: 0 auto;
+  -webkit-app-region: drag;
+}
+.skydive-hud .skydive-stop-btn,
+.skydive-hud .skydive-usage-close { -webkit-app-region: no-drag; cursor: pointer; }
+.skydive-hud .skydive-main-pill,
+.skydive-hud .skydive-usage-pill { -webkit-app-region: drag; }
+.skydive-hud .skydive-stop-btn,
+.skydive-hud .skydive-usage-close { -webkit-app-region: no-drag; }
+.skydive-hud .skydive-usage-pill { margin-top: 5px; }
