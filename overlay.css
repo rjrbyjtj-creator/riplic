@@ -48,6 +48,7 @@ html, body {
 .beacon[data-state="working"] .beacon-dot { background: var(--orbit-blue); }
 .beacon[data-state="approval"] .beacon-dot { background: var(--orbit-amber); }
 .beacon[data-state="ready"] .beacon-dot { background: var(--orbit-green); }
+.beacon[data-state="live"] .beacon-dot { background: var(--orbit-blue); }
 .beacon[data-state="offline"] .beacon-dot,
 .beacon[data-state="error"] .beacon-dot { background: #e27e86; }
 .route {
