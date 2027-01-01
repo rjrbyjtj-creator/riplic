@@ -8,7 +8,6 @@ const APP_ORIGIN = 'https://rjrbyjtj-creator.github.io';
 const APP_PREFIX = '/Madar-F/';
 const LOGIN_URL = APP_ORIGIN + APP_PREFIX + 'auth.html#login';
 const WINDOW_TITLE = 'REPLIK';
-const ENGINE_START_TIMEOUT_MS = 20_000;
 const ENGINE_STATUS_TIMEOUT_MS = 5_000;
 const ENGINE_READY_TIMEOUT_MS = 90_000;
 const ENGINE_READY_POLL_MS = 750;
@@ -500,7 +499,6 @@ function normalizedError(error, fallback) {
 async function waitForOrbitBackendReady(client) {
   const deadline = Date.now() + ENGINE_READY_TIMEOUT_MS;
   let latestStatus = null;
-  let lastBackendState = null;
   let disconnectReason = '';
   const unsubscribe = client.onEvent((event) => {
     if (event?.name === 'BACKEND_CONNECTED') disconnectReason = '';
@@ -527,16 +525,16 @@ async function waitForOrbitBackendReady(client) {
 
       if (latestStatus?.backend && latestStatus?.paired) {
         try {
-          lastBackendState = await withTimeout(
+          const backendState = await withTimeout(
             client.call('backend.status'),
-            8_000,
+            35_000,
             'تأیید نشست ORBIT از سرور بیش از حد طول کشید.'
           );
-          if (lastBackendState?.connected === true && lastBackendState?.ready === true) {
+          if (backendState?.connected === true && backendState?.ready === true) {
             return latestStatus;
           }
         } catch (error) {
-          lastBackendState = { error: normalizedError(error, 'Backend session check failed') };
+          if (orbitStartupCancelled || quitting) throw error;
         }
       }
 
