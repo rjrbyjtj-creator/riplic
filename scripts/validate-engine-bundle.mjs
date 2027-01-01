@@ -65,7 +65,9 @@ if (missing.length) {
 // The hosted workspace calls REPLIKDesktop, while the newer native bridge also
 // exposes REPLIKNative. Verify that the compatibility API remains connected.
 const preload = await readFile(path.join(repositoryRoot, 'preload.cjs'), 'utf8');
+const overlayPreload = await readFile(path.join(repositoryRoot, 'overlay-preload.cjs'), 'utf8');
 const main = await readFile(path.join(repositoryRoot, 'main.cjs'), 'utf8');
+const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
 const bridgeChannels = {
   getOrbitStatus: 'replik:orbit-status',
   startOrbit: 'replik:orbit-start',
@@ -116,6 +118,22 @@ if (missingOverlayChecks.length) {
   process.exitCode = 1;
 } else {
   console.log('Native overlay OK: always-on-top, click-through, capture-protected, and connected to engine pointer events.');
+}
+
+if (!overlayPreload.includes("exposeInMainWorld('REPLIKOverlay'") ||
+    !overlayPreload.includes("'replik:orbit-overlay-event'") ||
+    !main.includes("preload: path.join(__dirname, 'overlay-preload.cjs')")) {
+  throw new Error('The native overlay must use its isolated event-only preload bridge.');
+}
+
+for (const file of ['overlay-preload.cjs', 'overlay.html', 'overlay.css', 'overlay.js']) {
+  if (!packageJson.build?.files?.includes(file)) {
+    throw new Error(`The packaged app is missing overlay asset: ${file}`);
+  }
+}
+
+if (!main.includes('screen.screenToDipPoint')) {
+  throw new Error('The overlay must map physical engine coordinates through Electron DPI conversion.');
 }
 
 if (missingBridge.length) {
