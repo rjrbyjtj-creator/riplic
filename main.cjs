@@ -159,6 +159,9 @@ function createOrbitHudWindow() {
   });
   hud.on('closed', () => {
     if (orbitHudWindow === hud) orbitHudWindow = null;
+    // If the HUD is dismissed or its native window is closed, restore it while
+    // ORBIT remains active. A normal Stop clears orbitOverlayActive first.
+    if (orbitOverlayActive && !quitting) scheduleOrbitHudRefresh();
   });
   hud.webContents.on('render-process-gone', () => {
     if (orbitHudWindow === hud) {
