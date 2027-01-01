@@ -171,6 +171,10 @@ if (!main.includes("mainWindow.on('closed'") ||
   throw new Error('Closing the REPLIK workspace must stop the engine and dispose native desktop windows.');
 }
 
+if (!main.includes("insertCSS('#skydiveHud, #skydivePointer { display: none !important; }')")) {
+  throw new Error('The desktop workspace must hide its duplicate embedded HUD while the native HUD is active.');
+}
+
 if (!main.includes('screen.screenToDipPoint')) {
   throw new Error('The overlay must map physical engine coordinates through Electron DPI conversion.');
 }
