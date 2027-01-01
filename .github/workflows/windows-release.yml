@@ -33,6 +33,8 @@ jobs:
           node --check preload.cjs
           node --check overlay-preload.cjs
           node --check overlay.js
+          node --check orbit-hud-preload.cjs
+          node --check orbit-hud.js
           node --check scripts/validate-engine-bundle.mjs
 
       - name: Check out ORBIT engine source
