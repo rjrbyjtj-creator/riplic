@@ -9,6 +9,7 @@ const APP_PREFIX = '/Madar-F/';
 const LOGIN_URL = APP_ORIGIN + APP_PREFIX + 'auth.html#login';
 const WINDOW_TITLE = 'REPLIK';
 const ENGINE_STATUS_TIMEOUT_MS = 5_000;
+const ENGINE_HELPER_START_TIMEOUT_MS = 25_000;
 const ENGINE_READY_TIMEOUT_MS = 90_000;
 const ENGINE_READY_POLL_MS = 750;
 const ENGINE_STOP_TIMEOUT_MS = 25_000;
@@ -292,8 +293,8 @@ function destroyOrbitOverlayWindows() {
 async function activateOrbitOverlay(client) {
   const monitors = await withTimeout(
     client.call('monitors.list'),
-    ENGINE_STATUS_TIMEOUT_MS,
-    'دریافت فهرست نمایشگرها برای پنجره شناور ORBIT ناموفق بود.'
+    ENGINE_HELPER_START_TIMEOUT_MS,
+    'راه‌اندازی ابزار ویندوز ORBIT و دریافت فهرست نمایشگرها در زمان تعیین‌شده کامل نشد.'
   );
   if (!Array.isArray(monitors) || monitors.length === 0) {
     throw new Error('نمایشگر قابل استفاده‌ای برای پنجره شناور ORBIT پیدا نشد.');
