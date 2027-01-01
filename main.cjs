@@ -19,6 +19,7 @@ let orbitEngineStopPromise = null;
 let quitting = false;
 let orbitOverlayActive = false;
 let orbitOverlayMonitors = [];
+let orbitOverlayStatus = 'ready';
 let overlayRefreshTimer = null;
 const orbitOverlayWindows = new Map();
 
@@ -86,42 +87,26 @@ function sendOverlayEvent(win, payload) {
 }
 
 function setOverlayStatus(state) {
+  orbitOverlayStatus = state;
   for (const win of orbitOverlayWindows.values()) sendOverlayEvent(win, { type: 'status', state });
 }
 
-function displayForMonitor(monitor) {
-  const displays = screen.getAllDisplays();
-  if (!displays.length) return null;
-  let best = displays[0];
-  let bestScore = Number.POSITIVE_INFINITY;
-  for (const display of displays) {
-    const scale = display.scaleFactor || 1;
-    const widthError = Math.abs(Math.round(display.bounds.width * scale) - monitor.width);
-    const heightError = Math.abs(Math.round(display.bounds.height * scale) - monitor.height);
-    const xError = Math.abs(Math.round(display.bounds.x * scale) - monitor.x);
-    const yError = Math.abs(Math.round(display.bounds.y * scale) - monitor.y);
-    const primaryPenalty = Boolean(display.id === screen.getPrimaryDisplay().id) === Boolean(monitor.primary) ? 0 : 100000;
-    const score = widthError * 100 + heightError * 100 + xError + yError + primaryPenalty;
-    if (score < bestScore) {
-      best = display;
-      bestScore = score;
-    }
-  }
-  return best;
-}
-
 function mapPhysicalPoint(x, y) {
+  if (![x, y].every(Number.isFinite)) return null;
   const monitor = orbitOverlayMonitors.find((item) =>
     x >= item.x && y >= item.y && x < item.x + item.width && y < item.y + item.height
-  ) || orbitOverlayMonitors.find((item) => item.primary) || null;
+  );
   if (!monitor) return null;
-  const display = displayForMonitor(monitor);
+
+  // Engine coordinates are physical pixels; Electron windows use DIPs. Let
+  // Electron apply the correct per-display transform, including mixed DPI.
+  const dip = screen.screenToDipPoint({ x, y });
+  const display = screen.getDisplayNearestPoint(dip);
   if (!display) return null;
-  const scale = display.scaleFactor || 1;
   return {
     display,
-    x: Math.max(0, Math.min(display.bounds.width, (x - monitor.x) / scale)),
-    y: Math.max(0, Math.min(display.bounds.height, (y - monitor.y) / scale))
+    x: Math.max(0, Math.min(display.bounds.width - 1, dip.x - display.bounds.x)),
+    y: Math.max(0, Math.min(display.bounds.height - 1, dip.y - display.bounds.y))
   };
 }
 
@@ -161,16 +146,22 @@ function createOrbitOverlayWindows() {
     win.setContentProtection(true);
     orbitOverlayWindows.set(display.id, win);
     win.once('ready-to-show', () => {
-      if (orbitOverlayActive && !quitting && !win.isDestroyed()) {
+      if (win.isDestroyed()) return;
+      sendOverlayEvent(win, { type: 'status', state: orbitOverlayStatus });
+      if (orbitOverlayActive && !quitting) {
         win.showInactive();
         win.moveTop();
+        win.setAlwaysOnTop(true, 'screen-saver');
       }
     });
     win.on('closed', () => {
       if (orbitOverlayWindows.get(display.id) === win) orbitOverlayWindows.delete(display.id);
     });
     win.webContents.on('render-process-gone', () => {
-      if (orbitOverlayWindows.get(display.id) === win) orbitOverlayWindows.delete(display.id);
+      if (orbitOverlayWindows.get(display.id) === win) {
+        orbitOverlayWindows.delete(display.id);
+        scheduleOrbitOverlayRefresh();
+      }
     });
     void win.loadFile(path.join(__dirname, 'overlay.html'), {
       query: { primary: display.id === primaryId ? '1' : '0' }
@@ -181,6 +172,8 @@ function createOrbitOverlayWindows() {
 }
 
 function destroyOrbitOverlayWindows() {
+  clearTimeout(overlayRefreshTimer);
+  overlayRefreshTimer = null;
   for (const win of orbitOverlayWindows.values()) {
     if (!win.isDestroyed()) win.destroy();
   }
@@ -435,6 +428,8 @@ async function startOrbitEngine() {
       });
       return status;
     } catch (error) {
+      orbitOverlayActive = false;
+      destroyOrbitOverlayWindows();
       if (orbitEngineClient === client) orbitEngineClient = null;
       await withTimeout(
         client.close(),
