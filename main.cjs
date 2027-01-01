@@ -871,6 +871,16 @@ function createMainWindow() {
     mainWindow?.setTitle(WINDOW_TITLE);
   });
 
+  // The original workspace keeps its own in-page HUD for browsers. In the
+  // desktop app the same prepared HUD is rendered by the native topmost
+  // window, so hide only the duplicate in-page HUD and pointer.
+  mainWindow.webContents.on('did-finish-load', () => {
+    const current = mainWindow;
+    if (!current || current.isDestroyed() || !isTrustedWorkspaceUrl(current.webContents.getURL())) return;
+    void current.webContents.insertCSS('#skydiveHud, #skydivePointer { display: none !important; }')
+      .catch((error) => console.error('[REPLIK] Could not hide embedded Orbit HUD:', error));
+  });
+
   mainWindow.once('ready-to-show', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.show();
