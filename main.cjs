@@ -715,7 +715,7 @@ function registerOrbitIpc() {
   });
   ipcMain.handle('replik:orbit-pair', (event, code) => {
     assertTrustedRenderer(event);
-    if (typeof code !== 'string' || !/^\\d{6}$/.test(code)) throw new Error('کد جفت‌سازی باید ۶ رقم باشد.');
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new Error('کد جفت‌سازی باید ۶ رقم باشد.');
     return requireOrbitClient().call('pair', { code });
   });
   ipcMain.handle('replik:orbit-pairing-request', (event) => {
