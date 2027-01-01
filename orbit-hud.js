@@ -4,7 +4,6 @@ const status = document.getElementById('skydiveStatusText');
 const stop = document.getElementById('skydiveStopBtn');
 const labels = {
   starting: 'در حال راه‌اندازی موتور...',
-  connecting: 'در حال اتصال به سرور',
   connecting: 'در حال اتصال به حساب REPLIK',
   ready: 'ORBIT فعال',
   working: 'در حال انجام عملیات...',
