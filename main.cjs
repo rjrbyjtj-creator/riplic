@@ -523,22 +523,11 @@ async function waitForOrbitBackendReady(client) {
         'دریافت وضعیت موتور ORBIT ناموفق بود.'
       );
 
-      if (latestStatus?.backend && latestStatus?.paired) {
-        try {
-          const backendState = await withTimeout(
-            client.call('backend.status'),
-            35_000,
-            'تأیید نشست ORBIT از سرور بیش از حد طول کشید.'
-          );
-          if (backendState?.connected === true && backendState?.ready === true) {
-            return latestStatus;
-          }
-        } catch (error) {
-          if (orbitStartupCancelled || quitting) throw error;
-          if (error?.code === 'UNAUTHORIZED') {
-            throw new Error('نشست اتصال ORBIT منقضی یا رد شده است؛ دوباره وارد حساب REPLIK شوید.');
-          }
-        }
+      // The WebSocket handshake has already validated the REPLIK bearer
+      // token, and "paired" becomes true only after the backend accepts the
+      // engine's automatic enrollment exchange. Both are required for ready.
+      if (latestStatus?.backend === true && latestStatus?.paired === true) {
+        return latestStatus;
       }
 
       if (disconnectReason === 'agent token rejected') {
