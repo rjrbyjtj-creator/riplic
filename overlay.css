@@ -69,23 +69,18 @@ html, body {
   position: fixed;
   left: 0;
   top: 0;
-  width: 20px;
-  height: 26px;
-  opacity: 0;
-  transform: translate(-1px,-1px) scale(.92);
-  transform-origin: 1px 1px;
-  transition: left .18s cubic-bezier(.2,.8,.2,1), top .18s cubic-bezier(.2,.8,.2,1), opacity .18s ease, transform .18s ease;
-}
-.target.visible { opacity: 1; transform: translate(-1px,-1px) scale(1); }
-.pointer-shape {
-  position: absolute;
-  inset: 0;
   width: 18px;
-  height: 24px;
-  filter: drop-shadow(0 1px 2px rgba(0,0,0,.8));
+  height: 18px;
+  opacity: 0;
+  transform: scale(.92);
+  transform-origin: center;
+  border: 2px solid var(--orbit-accent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--orbit-accent) 25%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--orbit-accent) 55%, transparent);
+  transition: left .55s cubic-bezier(.22,1,.36,1), top .55s cubic-bezier(.22,1,.36,1), opacity .18s ease, transform .18s ease;
 }
-.pointer-shape path:first-child { fill: var(--orbit-blue); stroke: #07111f; stroke-width: 1.7; stroke-linejoin: round; }
-.pointer-shape .pointer-inner { fill: rgba(255,255,255,.92); stroke: none; }
+.target.visible { opacity: 1; transform: scale(1); }
 .target-ring {
   position: absolute;
   left: -9px;
@@ -102,8 +97,8 @@ html, body {
 .target.complete .target-ring { animation: target-pulse .45s ease-out 1; border-color: var(--orbit-green); }
 .target-label {
   position: absolute;
-  top: 27px;
-  left: 18px;
+  top: 23px;
+  left: 17px;
   max-width: 150px;
   white-space: nowrap;
   direction: rtl;
