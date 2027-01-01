@@ -376,6 +376,13 @@ function scheduleOrbitOverlayRefresh() {
 }
 
 function sendOrbitEvent(event) {
+  // The engine completes its legacy auto-pair handshake internally. Never
+  // surface the temporary compatibility code or its manual-pairing event in
+  // the signed-in REPLIK workspace.
+  if (event?.name === 'PAIRING_REQUIRED') {
+    setOverlayStatus('connecting');
+    return;
+  }
   if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
     mainWindow.webContents.send('replik:orbit-event', event);
   }
