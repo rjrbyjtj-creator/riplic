@@ -10,6 +10,8 @@ const LOGIN_URL = APP_ORIGIN + APP_PREFIX + 'auth.html#login';
 const WINDOW_TITLE = 'REPLIK';
 const ENGINE_START_TIMEOUT_MS = 20_000;
 const ENGINE_STATUS_TIMEOUT_MS = 5_000;
+const ENGINE_READY_TIMEOUT_MS = 90_000;
+const ENGINE_READY_POLL_MS = 750;
 const ENGINE_STOP_TIMEOUT_MS = 25_000;
 
 let mainWindow = null;
@@ -17,6 +19,7 @@ let orbitEngineClient = null;
 let orbitEngineLaunchPromise = null;
 let orbitEngineStopPromise = null;
 let orbitAccountToken = null;
+let orbitStartupCancelled = false;
 let quitting = false;
 let orbitOverlayActive = false;
 let orbitOverlayMonitors = [];
@@ -494,6 +497,68 @@ function normalizedError(error, fallback) {
     : fallback;
 }
 
+async function waitForOrbitBackendReady(client) {
+  const deadline = Date.now() + ENGINE_READY_TIMEOUT_MS;
+  let latestStatus = null;
+  let lastBackendState = null;
+  let disconnectReason = '';
+  const unsubscribe = client.onEvent((event) => {
+    if (event?.name === 'BACKEND_CONNECTED') disconnectReason = '';
+    if (event?.name === 'BACKEND_DISCONNECTED') {
+      disconnectReason = String(event.data?.reason || '');
+    }
+  });
+
+  try {
+    while (Date.now() < deadline) {
+      if (orbitStartupCancelled) throw new Error('راه‌اندازی ORBIT توسط کاربر لغو شد.');
+      if (quitting || !mainWindow || mainWindow.isDestroyed()) {
+        throw new Error('راه‌اندازی ORBIT به‌دلیل بسته‌شدن REPLIK لغو شد.');
+      }
+      if (orbitEngineClient !== client) {
+        throw new Error('فرایند موتور ORBIT پیش از آماده‌شدن متوقف شد.');
+      }
+
+      latestStatus = await withTimeout(
+        client.call('status'),
+        ENGINE_STATUS_TIMEOUT_MS,
+        'دریافت وضعیت موتور ORBIT ناموفق بود.'
+      );
+
+      if (latestStatus?.backend && latestStatus?.paired) {
+        try {
+          lastBackendState = await withTimeout(
+            client.call('backend.status'),
+            8_000,
+            'تأیید نشست ORBIT از سرور بیش از حد طول کشید.'
+          );
+          if (lastBackendState?.connected === true && lastBackendState?.ready === true) {
+            return latestStatus;
+          }
+        } catch (error) {
+          lastBackendState = { error: normalizedError(error, 'Backend session check failed') };
+        }
+      }
+
+      if (disconnectReason === 'agent token rejected') {
+        throw new Error('سرور، نشست حساب REPLIK را نپذیرفت؛ از حساب خارج شوید و دوباره وارد شوید.');
+      }
+      if (disconnectReason === 'reconnect attempts exhausted') {
+        throw new Error('ارتباط ORBIT با سرور برقرار نشد؛ اتصال اینترنت یا وضعیت سرویس را بررسی کنید.');
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, ENGINE_READY_POLL_MS));
+    }
+
+    const detail = latestStatus?.backend
+      ? 'ارتباط موتور برقرار شد، اما نشست حساب روی سرور تأیید نشد.'
+      : 'موتور نتوانست به سرور ORBIT متصل شود.';
+    throw new Error(detail + ' پس از ۹۰ ثانیه راه‌اندازی متوقف شد.');
+  } finally {
+    unsubscribe();
+  }
+}
+
 async function startOrbitEngine() {
   if (quitting) throw new Error('REPLIK در حال بسته‌شدن است و نمی‌تواند ORBIT را روشن کند.');
   if (orbitEngineStopPromise) await orbitEngineStopPromise;
@@ -501,53 +566,56 @@ async function startOrbitEngine() {
   if (orbitEngineClient) return getOrbitStatus();
   if (orbitEngineLaunchPromise) return orbitEngineLaunchPromise;
 
+  orbitStartupCancelled = false;
   const launch = (async () => {
-    const accountToken = await getAccountToken();
-    orbitAccountToken = accountToken;
-    if (!isOrbitConfigured(accountToken)) {
-      orbitAccountToken = null;
-      throw new Error('نشست حساب REPLIK معتبر نیست؛ دوباره وارد حساب خود شوید.');
-    }
-
-    const root = engineRoot();
-    assertEngineBundle(root);
-
-    const clientPath = path.join(root, 'dist', 'src', 'integration', 'ipc-client.js');
-    const { EngineClient } = await import(pathToFileURL(clientPath).href);
-    const client = EngineClient.launch({
-      cwd: app.getPath('userData'),
-      nodePath: process.execPath,
-      env: createEngineEnvironment(accountToken)
-    });
-    orbitEngineClient = client;
-
-    client.onEvent(sendOrbitEvent);
-    client.onLog((line) => console.error('[ORBIT]', line));
-    client.exited.then(() => {
-      if (orbitEngineClient === client) {
-        orbitEngineClient = null;
-        orbitAccountToken = null;
-        orbitOverlayActive = false;
-        destroyOrbitHudWindow();
-        destroyOrbitOverlayWindows();
-        sendOrbitEvent({
-          name: 'ENGINE_STOPPED',
-          data: { reason: 'engine process exited' },
-          at: Date.now(),
-          seq: 0
-        });
-      }
-    });
-
+    let client = null;
     try {
-      const initialStatus = await withTimeout(
-        client.call('status'),
-        ENGINE_START_TIMEOUT_MS,
-        'موتور ORBIT در زمان تعیین‌شده پاسخ نداد.'
-      );
-      if (!initialStatus || typeof initialStatus !== 'object') {
-        throw new Error('موتور ORBIT پاسخ وضعیت معتبری ارسال نکرد.');
+      const accountToken = await getAccountToken();
+      if (orbitStartupCancelled || quitting) throw new Error('راه‌اندازی ORBIT لغو شد.');
+      orbitAccountToken = accountToken;
+      if (!isOrbitConfigured(accountToken)) {
+        throw new Error('نشست حساب REPLIK معتبر نیست؛ دوباره وارد حساب خود شوید.');
       }
+
+      const root = engineRoot();
+      assertEngineBundle(root);
+
+      const clientPath = path.join(root, 'dist', 'src', 'integration', 'ipc-client.js');
+      const { EngineClient } = await import(pathToFileURL(clientPath).href);
+      if (orbitStartupCancelled || quitting) throw new Error('راه‌اندازی ORBIT لغو شد.');
+
+      client = EngineClient.launch({
+        cwd: app.getPath('userData'),
+        nodePath: process.execPath,
+        env: createEngineEnvironment(accountToken)
+      });
+      orbitEngineClient = client;
+
+      // Show connection progress immediately; do not report the engine as
+      // ready until both the WebSocket and its authenticated backend session work.
+      orbitOverlayActive = true;
+      setOverlayStatus('connecting');
+      createOrbitHudWindow();
+
+      client.onEvent(sendOrbitEvent);
+      client.onLog((line) => console.error('[ORBIT]', line));
+      client.exited.then(() => {
+        if (orbitEngineClient === client) {
+          orbitEngineClient = null;
+          orbitAccountToken = null;
+          orbitOverlayActive = false;
+          destroyOrbitHudWindow();
+          destroyOrbitOverlayWindows();
+          sendOrbitEvent({
+            name: 'ENGINE_STOPPED',
+            data: { reason: 'engine process exited' },
+            at: Date.now(),
+            seq: 0
+          });
+        }
+      });
+
+      const readyStatus = await waitForOrbitBackendReady(client);
       if (quitting || !mainWindow || mainWindow.isDestroyed()) {
         throw new Error('راه‌اندازی ORBIT به‌دلیل بسته‌شدن REPLIK لغو شد.');
       }
@@ -556,11 +624,11 @@ async function startOrbitEngine() {
       }
 
       await activateOrbitOverlay(client);
-      setOverlayStatus(!initialStatus.backend ? 'connecting' : !initialStatus.paired ? 'connecting' : 'ready');
+      setOverlayStatus('ready');
       const status = await getOrbitStatus();
       sendOrbitEvent({
         name: 'ENGINE_READY',
-        data: { engine: initialStatus },
+        data: { engine: readyStatus },
         at: Date.now(),
         seq: 0
       });
@@ -570,16 +638,16 @@ async function startOrbitEngine() {
       destroyOrbitOverlayWindows();
       if (orbitEngineClient === client) orbitEngineClient = null;
       orbitAccountToken = null;
-      orbitOverlayActive = false;
       destroyOrbitHudWindow();
-      destroyOrbitOverlayWindows();
-      await withTimeout(
-        client.close(),
-        ENGINE_STOP_TIMEOUT_MS,
-        'بستن فرایند ناموفق ORBIT بیش از حد طول کشید.'
-      ).catch((closeError) => {
-        console.error('[REPLIK] Failed to close an unsuccessful ORBIT launch:', closeError);
-      });
+      if (client) {
+        await withTimeout(
+          client.close(),
+          ENGINE_STOP_TIMEOUT_MS,
+          'بستن فرایند ناموفق ORBIT بیش از حد طول کشید.'
+        ).catch((closeError) => {
+          console.error('[REPLIK] Failed to close an unsuccessful ORBIT launch:', closeError);
+        });
+      }
       throw error;
     }
   })();
@@ -591,7 +659,6 @@ async function startOrbitEngine() {
     if (orbitEngineLaunchPromise === launch) orbitEngineLaunchPromise = null;
   }
 }
-
 async function getOrbitStatus() {
   const configured = isOrbitConfigured();
   const backendUrl = process.env.REPLIC_BACKEND_URL || 'https://api-i81g.onrender.com';
@@ -633,6 +700,7 @@ async function getOrbitStatus() {
 
 async function stopOrbitEngine() {
   if (orbitEngineStopPromise) return orbitEngineStopPromise;
+  if (orbitEngineLaunchPromise) orbitStartupCancelled = true;
 
   const stop = (async () => {
     // If Stop/Exit races with startup, wait for startup to settle so a child
