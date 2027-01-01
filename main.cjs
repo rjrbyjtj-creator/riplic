@@ -150,8 +150,12 @@ function createOrbitHudWindow() {
   hud.once('ready-to-show', () => {
     if (!orbitOverlayActive || quitting || hud.isDestroyed()) return;
     positionOrbitHudWindow();
+    // The engine can emit its first status while the HUD is still loading.
+    // Replay the latest status once the renderer has installed its listener.
+    sendOrbitHudEvent({ type: 'status', state: orbitOverlayStatus });
     hud.showInactive();
     hud.moveTop();
+    hud.setAlwaysOnTop(true, 'screen-saver');
   });
   hud.on('closed', () => {
     if (orbitHudWindow === hud) orbitHudWindow = null;
@@ -877,6 +881,11 @@ function createMainWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    // The HUD and transparent overlays are independent windows. Stop the
+    // engine explicitly so they cannot keep Electron alive after workspace exit.
+    void stopOrbitEngine().catch((error) => {
+      console.error('[REPLIK] ORBIT shutdown after the main window closed failed:', error);
+    });
   });
 
   mainWindow.loadURL(LOGIN_URL).catch((error) => {
