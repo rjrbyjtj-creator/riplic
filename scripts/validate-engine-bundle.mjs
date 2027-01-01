@@ -184,3 +184,21 @@ if (missingBridge.length) {
 } else {
   console.log(`Workspace bridge OK: ${Object.keys(bridgeChannels).length} native methods are mapped.`);
 }
+
+const startupChecks = [
+  [main.includes('waitForOrbitBackendReady(client)'), 'startup waits for authenticated backend readiness'],
+  [main.includes('latestStatus?.backend === true && latestStatus?.paired === true'), 'startup verifies both account-authenticated connection and accepted engine session'],
+  [main.includes('ENGINE_READY_TIMEOUT_MS'), 'startup has a bounded connection timeout'],
+  [main.includes('orbitStartupCancelled = true'), 'Stop can cancel an in-progress startup'],
+  [main.includes("sessionStorage.getItem('replik_token')"), 'session-only REPLIK login is supported'],
+  [main.includes("env.AGENT_SHARED_TOKEN = accountToken"), 'account token is passed only to the engine process'],
+  [main.includes("env.REPLIC_AUTO_PAIR = 'true'"), 'legacy engine enrollment is automatic and hidden']
+];
+const missingStartupChecks = startupChecks.filter(([ok]) => !ok);
+if (missingStartupChecks.length) {
+  console.error('ORBIT startup wiring is incomplete:');
+  for (const [, label] of missingStartupChecks) console.error(` - ${label}`);
+  process.exitCode = 1;
+} else {
+  console.log('ORBIT startup OK: authenticated session, readiness verification, cancellation, and bounded timeout.');
+}

@@ -1,6 +1,6 @@
 {
   "name": "replik-desktop",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "REPLIK standalone desktop client for Windows",
   "main": "main.cjs",
   "author": "rjrbyjtj-creator",
